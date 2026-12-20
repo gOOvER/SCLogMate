@@ -19,8 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added an interactive `TriggerGameAction` control panel that fetches `ListTriggerableActions`, filters by category/search, and triggers non-combat actions (with optional `hold_ms` support for holdable actions such as charged ping).
   - Added a clickable `API LIVE` / `API AUTH` / `API 5.0` status pill in `MasterHeader`, a `gRPC LIVE` badge in `HudBar`, and a dedicated `📡 Telemetry API (SDK 5.0)` settings sub-tab with DPAPI passphrase input (`autoComplete="new-password"`) and `user.cfg` auto-configuration.
 
+### Removed
+- **Legacy Avalonia Desktop UI (`App.axaml*`, `Views/`, `ViewModels/`, `Converters/`, `Services/UiServices.cs`, `Services/ImageLoaderService.cs`, `Models/AchievementToastData.cs`, `Models/StatItem.cs`)**:
+  - Removed all obsolete Avalonia UI code, XAML views, view models, and 6 NuGet packages (`Avalonia`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent`, `Avalonia.Fonts.Inter`, `Avalonia.Controls.DataGrid`, `Tmds.DBus.Protocol`) now that SCLogMate runs exclusively on Photino.NET + React 19.
+  - Dramatically reduces single-file binary size and build time while eliminating all Avalonia dependency maintenance overhead.
+- **Obsolete mobiGlas Wallet OCR & AWS Ping Estimator (`Core/Ocr/WalletCapture.cs`, `Core/Ocr/WalletOcrTrigger.cs`, `Services/ServerPingService.cs`)**:
+  - Removed legacy mobiGlas aUEC screen-scraping OCR and approximated AWS regional ping measurements, which are completely superseded by CIG's official Star Citizen SDK 5.0 gRPC Telemetry API (`actor.state.uec_balance` and `game.debug.network.ping_ms`).
+  - Retained OCR exclusively for features not exposed by the Telemetry API (RS Radar Signature Scanner, Refinery Kiosk Scanner, and ASOP/VLM Ship Loadout Screenshot Scanner).
+
 ### Changed
-- **Dependency Updates & Avalonia 12.2.2 Migration (`SCLogMate.csproj`, `frontend/package.json`, `ViewModels/MainViewModel.cs`, `Views/ScanIndicatorWindow.cs`)**:
+- **Dependency Updates (`SCLogMate.csproj`, `frontend/package.json`)**:
   - Updated all NuGet packages to latest versions, superseding Dependabot PRs #31, #32, and #33: `Avalonia` / `Avalonia.Desktop` / `Avalonia.Themes.Fluent` / `Avalonia.Fonts.Inter` to `12.2.2`, `Avalonia.Controls.DataGrid` to `12.1.2`, `Microsoft.Data.Sqlite` to `11.0.1`, `System.Security.Cryptography.ProtectedData` to `11.0.1`, and `Tmds.DBus.Protocol` to `0.95.2`.
   - Updated `Views/ScanIndicatorWindow.cs` (`WindowDecorations`) and `ViewModels/MainViewModel.cs` (`Avalonia.Input.Platform`) for full Avalonia 12 compatibility.
   - Updated all frontend npm dependencies (`react`, `react-dom`, `lucide-react`, `tailwindcss`, `@tailwindcss/vite`, `@fontsource/*`, `vite`) with 0 audit vulnerabilities.

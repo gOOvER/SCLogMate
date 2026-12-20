@@ -9,7 +9,6 @@ import {
   Shield,
   ShieldAlert,
   Wifi,
-  Sparkles,
   Zap,
   User,
   Server,
@@ -34,8 +33,6 @@ interface HudBarProps {
 export const HudBar: React.FC<HudBarProps> = ({
   telemetry,
   onNavigate,
-  onTriggerOcr,
-  onToggleAutoOcr,
   onOpenWiki,
 }) => {
   const { t } = useI18n();
@@ -409,42 +406,24 @@ export const HudBar: React.FC<HudBarProps> = ({
               {t('hud.wallet')}
             </span>
 
-            {/* Action Buttons: API Live Badge or Auto-Sync & Scan */}
+            {/* Action Button: Official gRPC Telemetry API Live Badge */}
             <div className="flex items-center gap-1.5">
-              {telemetry.telemetryConnected ? (
-                <button
-                  onClick={() => onNavigate('telemetry')}
-                  className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold border bg-cyan-950/60 border-cyan-500/60 text-cyan-300 shadow-[0_0_8px_rgba(6,182,212,0.2)] cursor-pointer"
-                  title="Live aUEC direkt über Star Citizen SDK 5.0 gRPC Telemetry API (kein OCR nötig)"
-                >
-                  <Zap className="w-2.5 h-2.5 text-cyan-400" />
-                  <span>gRPC LIVE</span>
-                </button>
-              ) : (
-                <>
-                  <button
-                    onClick={onToggleAutoOcr}
-                    className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold border transition cursor-pointer ${
-                      telemetry.autoOcrEnabled
-                        ? 'bg-emerald-950/50 border-emerald-700/60 text-emerald-300'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
-                    }`}
-                    title="Automatischer mobiGlas Kontostand-Scan"
-                  >
-                    <Zap className="w-2.5 h-2.5" />
-                    <span>{telemetry.autoOcrEnabled ? t('hud.autoSync') : 'Manuell'}</span>
-                  </button>
-
-                  <button
-                    onClick={onTriggerOcr}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950/40 hover:bg-cyan-900/60 border border-cyan-800/60 text-cyan-300 transition cursor-pointer"
-                    title="Kontostand per Test-Scan ablesen"
-                  >
-                    <Sparkles className="w-2.5 h-2.5" />
-                    <span>{t('common.scan')}</span>
-                  </button>
-                </>
-              )}
+              <button
+                onClick={() => onNavigate('telemetry')}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold border transition cursor-pointer ${
+                  telemetry.telemetryConnected
+                    ? 'bg-cyan-950/60 border-cyan-500/60 text-cyan-300 shadow-[0_0_8px_rgba(6,182,212,0.2)]'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-cyan-800/60 hover:text-cyan-300'
+                }`}
+                title={
+                  telemetry.telemetryConnected
+                    ? 'Live aUEC direkt über Star Citizen SDK 5.0 gRPC Telemetry API'
+                    : 'Star Citizen SDK 5.0 gRPC Telemetry API verbinden für automatischen Live-Kontostand'
+                }
+              >
+                <Zap className={`w-2.5 h-2.5 ${telemetry.telemetryConnected ? 'text-cyan-400' : ''}`} />
+                <span>{telemetry.telemetryConnected ? 'gRPC LIVE' : 'API verbinden'}</span>
+              </button>
             </div>
           </div>
 

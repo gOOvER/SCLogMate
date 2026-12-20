@@ -15,7 +15,6 @@ using SCLogMate.Core.Overlays;
 using SCLogMate.Core.Plugins;
 using SCLogMate.Core.Telemetry;
 using SCLogMate.Models;
-using SCLogMate.Services;
 
 namespace SCLogMate.Core.Photino;
 
@@ -1159,10 +1158,8 @@ public class PhotinoBridge
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _knownSessionFiles = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly OcrEngineService _ocrEngine = new();
-    private readonly WalletCapture _walletCapture;
     private readonly ScTelemetryService _telemetryService = new();
     private readonly AuroraVoiceService _auroraService = new();
-    private readonly NativeScanIndicator _walletScanIndicator = new("mobiGlas aUEC Scan", 0x22D3EE);
     private readonly NativeScanIndicator _contractScanIndicator = new("Auftrag Scan", 0x38BDF8);
     private readonly NativeMiniHudOverlay _miniHudOverlay = new();
     private readonly NativeToastOverlay _toastOverlay = new();
@@ -1172,13 +1169,8 @@ public class PhotinoBridge
     private Updater.Info? _latestUpdateInfo;
     private System.Threading.Timer? _updateCheckTimer;
     private System.Threading.Timer? _refineryCheckTimer;
-    private System.Threading.Timer? _serverPingTimer;
     private System.Threading.Timer? _gameProcessTimer;
     private bool _lastIsGameRunning = false;
-    private int? _currentPingMs;
-    private string? _lastPingTarget;
-    private DateTime _lastPingTime = DateTime.MinValue;
-    private bool _isMeasuringPing;
 
     public PhotinoBridge()
     {
@@ -1202,13 +1194,6 @@ public class PhotinoBridge
         I18n.Instance.SetLanguage(s.AppLanguage ?? "Auto");
         _currentLogPath = s.LogPath ?? PathFinder.FindBest();
         Localization.Hint(_currentLogPath);
-
-        _walletCapture = new WalletCapture(
-            _ocrEngine,
-            () => Settings.Load().WalletRegion ?? ScreenCapture.GetDefaultWalletRegion(),
-            () => Settings.Load().AutoOcrEnabled && !_telemetryService.IsConnected,
-            () => Settings.Load().Balance);
-        _walletCapture.BalanceCaptured += OnBalanceCaptured;
 
         // Wire official Star Citizen SDK 5.0.0 gRPC Telemetry API
         _telemetryService.SnapshotUpdated += snap => Broadcast("TELEMETRY_UPDATE", snap);
@@ -1296,7 +1281,6 @@ public class PhotinoBridge
         }
 
         _refineryCheckTimer = new System.Threading.Timer(_ => CheckRefineryCompletions(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10));
-        _serverPingTimer = new System.Threading.Timer(_ => TriggerServerPing(), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(20));
         _gameProcessTimer = new System.Threading.Timer(_ => CheckGameProcess(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3));
 
         // Globaler Hotkey (Alt+H) für Mini-HUD
@@ -1378,100 +1362,16 @@ public class PhotinoBridge
         };
     }
 
-    private void OnBalanceCaptured(long newBalance)
+    private void SetManualBalance(long newBalance)
     {
         if (newBalance <= 0 || newBalance > 1_000_000_000_000L) return;
 
         var s = Settings.Load();
-        long oldBalance = s.Balance;
-
-        // Plausibilitäts-Schutz: Verhindert, dass während des mobiGlas Fade-Ins nur abgeschnittene Endziffern erfasst werden (z. B. "385" statt "11.812.385")
-        if (oldBalance > 50_000 && newBalance < oldBalance)
-        {
-            int newDigits = newBalance.ToString().Length;
-            long modulus = (long)Math.Pow(10, newDigits);
-            if (oldBalance % modulus == newBalance)
-            {
-                Logger.Log($"[WalletOCR] Abgewiesen: {newBalance:N0} aUEC ist ein unvollständiger Fade-In Teilausschnitt des bisherigen Kontostands ({oldBalance:N0} aUEC).");
-                return;
-            }
-
-            if (newBalance < oldBalance * 0.15 && newDigits < oldBalance.ToString().Length)
-            {
-                Logger.Log($"[WalletOCR] Plausibilitätswarnung: Extremer Abfall von {oldBalance:N0} auf {newBalance:N0} aUEC ohne Ausgabenbeleg abgewiesen.");
-                return;
-            }
-        }
-
         s.Balance = newBalance;
         s.BalanceSetAt = DateTime.UtcNow;
         Settings.Save(s);
 
-        Logger.Log($"OnBalanceCaptured: mobiGlas Kontostand aktualisiert: {newBalance:N0} aUEC (Vorher: {oldBalance:N0} aUEC).");
-
-        long diff = oldBalance - newBalance;
-        if (oldBalance > 0 && diff > 0)
-        {
-            // 1. Prüfen, ob kürzlich ein Betankungs- oder Wartungs-Event ohne Betrag erfasst wurde
-            bool updated = false;
-            lock (_liveEventsLock)
-            {
-                var targetEvent = _liveEvents.FirstOrDefault(x =>
-                    x.Kind == "Maintenance" &&
-                    (x.Description.Contains("Betankung", StringComparison.OrdinalIgnoreCase) ||
-                     x.Description.Contains("Wartung", StringComparison.OrdinalIgnoreCase) ||
-                     x.Description.Contains("Refuel", StringComparison.OrdinalIgnoreCase)) &&
-                    (x.Amount == null || x.Amount == 0));
-
-                if (targetEvent != null)
-                {
-                    targetEvent.Amount = -diff;
-                    targetEvent.Description = $"{targetEvent.Description} (-{diff:N0} aUEC)";
-                    Database.UpdateRecentEventAmount(_activeSessionName ?? "Game.log", "Maintenance", "Betankung", -diff, targetEvent.Description);
-                    updated = true;
-                    Logger.Log($"[WalletOCR] Betankungskosten von -{diff:N0} aUEC erfolgreich auf Log-Event gebucht.");
-                    _toastOverlay.ShowToast("⛽", "BETANKUNG BERECHNET", $"-{diff:N0} aUEC", _currentShip ?? "Schiff", 0x0038BDF8u);
-                }
-            }
-
-            if (updated)
-            {
-                Broadcast("LIVE_EVENTS_LOADED", _liveEvents.ToList());
-            }
-            else if (diff >= 100 && diff <= 50_000_000)
-            {
-                // Allgemeines ungeloggtes Wartungs- / Service-Delta verbuchen
-                var nowTs = DateTime.UtcNow;
-                var ship = _currentShip != "—" ? _currentShip : null;
-                var detail = $"⛽ Schiffswartung & Service (-{diff:N0} aUEC)";
-                Database.InsertCustomEvent(_activeSessionName ?? "Game.log", nowTs, EventKind.Maintenance, -diff, detail, ship);
-
-                var dto = new LogEventDto
-                {
-                    Id = Guid.NewGuid().ToString("N"),
-                    Timestamp = nowTs.ToLocalTime().ToString("HH:mm:ss"),
-                    Category = "wallet",
-                    Kind = EventKind.Maintenance.ToString(),
-                    KindText = "Finanzen",
-                    Icon = "⛽",
-                    Title = "Finanzen",
-                    Description = detail,
-                    Amount = -diff,
-                    Ship = ship,
-                    RawText = $"Wallet OCR Delta: -{diff:N0} aUEC"
-                };
-
-                lock (_liveEventsLock)
-                {
-                    _liveEvents.Insert(0, dto);
-                }
-
-                Broadcast("LOG_EVENT", dto);
-                _toastOverlay.ShowToast("⛽", "WARTUNG BERECHNET", $"-{diff:N0} aUEC", ship ?? "Schiff", 0x0038BDF8u);
-            }
-        }
-
-        _walletScanIndicator.FlashGreen();
+        Logger.Log($"SetManualBalance: Kontostand manuell auf {newBalance:N0} aUEC gesetzt.");
         Broadcast("HUD_UPDATE", GetHudTelemetry(_selectedSession));
         Broadcast("STATUS_UPDATE", GetAppStatus());
         Broadcast("finance_response", GetFinanceOverview());
@@ -3739,12 +3639,7 @@ public class PhotinoBridge
                             region = JsonSerializer.Deserialize<ScanRegion>(rProp.GetRawText(), JsonOpts);
                         }
                         var s = Settings.Load();
-                        if (target == "wallet")
-                        {
-                            s.WalletRegion = region;
-                            _walletScanIndicator.SetRegion(region ?? ScreenCapture.GetDefaultWalletRegion());
-                        }
-                        else if (target == "contract")
+                        if (target == "contract")
                         {
                             s.ContractRegion = region;
                             _contractScanIndicator.SetRegion(region ?? ScreenCapture.GetDefaultContractRegion());
@@ -3779,12 +3674,7 @@ public class PhotinoBridge
                     if (selected != null)
                     {
                         var s = Settings.Load();
-                        if (selTarget == "wallet")
-                        {
-                            s.WalletRegion = selected;
-                            _walletScanIndicator.SetRegion(selected);
-                        }
-                        else if (selTarget == "contract")
+                        if (selTarget == "contract")
                         {
                             s.ContractRegion = selected;
                             _contractScanIndicator.SetRegion(selected);
@@ -3852,19 +3742,6 @@ public class PhotinoBridge
                         else
                         {
                             _contractScanIndicator.Hide();
-                        }
-                    }
-                    else
-                    {
-                        bool show = showOverride ?? !_walletScanIndicator.IsVisible;
-                        if (show)
-                        {
-                            _walletScanIndicator.SetRegion(sObj.WalletRegion ?? ScreenCapture.GetDefaultWalletRegion());
-                            _walletScanIndicator.Show();
-                        }
-                        else
-                        {
-                            _walletScanIndicator.Hide();
                         }
                     }
                     SendResponse(req.Id, "toggle_scan_indicator_response", GetOcrRegionsConfig());
@@ -4060,28 +3937,8 @@ public class PhotinoBridge
                     break;
 
                 case "trigger_ocr":
-                    {
-                        try
-                        {
-                            var val = await _walletCapture.ScanDirectAsync();
-                            if (val.HasValue && val.Value > 0)
-                            {
-                                SendResponse(req.Id, "trigger_ocr_response", new { balance = val.Value, success = true });
-                            }
-                            else
-                            {
-                                _walletCapture.Trigger();
-                                var curBal = Settings.Load().Balance;
-                                SendResponse(req.Id, "trigger_ocr_response", new { balance = curBal, success = false, message = "mobiGlas Kontostand konnte nicht direkt gelesen werden. Burst-Scan gestartet." });
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            Logger.Error("trigger_ocr", ex);
-                            SendResponse(req.Id, "trigger_ocr_response", new { balance = Settings.Load().Balance, success = false, message = ex.Message });
-                        }
-                        break;
-                    }
+                    SendResponse(req.Id, "trigger_ocr_response", new { balance = Settings.Load().Balance, success = _telemetryService.IsConnected, message = "Wallet-OCR wurde durch die offizielle Star Citizen SDK 5.0 gRPC Telemetry API ersetzt." });
+                    break;
 
                 case "set_manual_balance":
                     if (req.Payload.HasValue && req.Payload.Value.TryGetProperty("balance", out var mbProp))
@@ -4089,7 +3946,7 @@ public class PhotinoBridge
                         long manualBal = mbProp.GetInt64();
                         if (manualBal > 0)
                         {
-                            OnBalanceCaptured(manualBal);
+                            SetManualBalance(manualBal);
                             SendResponse(req.Id, "set_manual_balance_response", new { balance = manualBal, success = true });
                         }
                         else
@@ -4330,11 +4187,6 @@ public class PhotinoBridge
             if (isGameRunning != _lastIsGameRunning)
             {
                 _lastIsGameRunning = isGameRunning;
-                if (!isGameRunning)
-                {
-                    _currentPingMs = null;
-                    _lastPingTarget = null;
-                }
                 if (_isWebviewReady)
                 {
                     Broadcast("HUD_UPDATE", GetHudTelemetry(_selectedSession));
@@ -4343,85 +4195,6 @@ public class PhotinoBridge
             }
         }
         catch { }
-    }
-
-    private void TriggerServerPing(string? hintShard = null, string? hintRegion = null)
-    {
-        if (_isMeasuringPing) return;
-
-        bool isGameRunning = false;
-        try
-        {
-            isGameRunning = Process.GetProcessesByName("StarCitizen").Length > 0;
-            if (isGameRunning != _lastIsGameRunning)
-            {
-                _lastIsGameRunning = isGameRunning;
-                if (_isWebviewReady)
-                {
-                    Broadcast("HUD_UPDATE", GetHudTelemetry(_selectedSession));
-                    Broadcast("STATUS_UPDATE", GetAppStatus());
-                }
-            }
-        }
-        catch { }
-
-        if (!isGameRunning)
-        {
-            if (_currentPingMs != null)
-            {
-                _currentPingMs = null;
-                _lastPingTarget = null;
-                if (_isWebviewReady)
-                {
-                    Broadcast("HUD_UPDATE", GetHudTelemetry(_selectedSession));
-                }
-            }
-            return;
-        }
-
-        string shard = hintShard ?? "";
-        string region = hintRegion ?? "";
-
-        if (string.IsNullOrWhiteSpace(shard) && _parser.Meta.TryGetValue("shard", out var s) && !string.IsNullOrWhiteSpace(s))
-        {
-            shard = s;
-        }
-
-        var targetKey = $"{shard}|{region}";
-        if (_currentPingMs.HasValue && targetKey == _lastPingTarget && (DateTime.UtcNow - _lastPingTime).TotalSeconds < 12)
-        {
-            return;
-        }
-
-        _isMeasuringPing = true;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var latency = await ServerPingService.MeasureLatencyAsync(shard, region);
-                if (latency.HasValue)
-                {
-                    int ping = (int)latency.Value;
-                    bool changed = _currentPingMs != ping;
-                    _currentPingMs = ping;
-                    _lastPingTime = DateTime.UtcNow;
-                    _lastPingTarget = targetKey;
-
-                    if (changed && _isWebviewReady)
-                    {
-                        Broadcast("HUD_UPDATE", GetHudTelemetry(_selectedSession));
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Log($"[ServerPing] Ping measurement error: {ex.Message}");
-            }
-            finally
-            {
-                _isMeasuringPing = false;
-            }
-        });
     }
 
     private HudTelemetryDto GetHudTelemetry(string? sessionName = null)
@@ -4600,18 +4373,6 @@ public class PhotinoBridge
         }
 
         int? ping = null;
-        if (isGameRunning && targetSession == "__live__")
-        {
-            if (!_currentPingMs.HasValue && !_isMeasuringPing)
-            {
-                TriggerServerPing(shard, regionCode);
-            }
-            else if (_currentPingMs.HasValue && (DateTime.UtcNow - _lastPingTime).TotalSeconds > 25 && !_isMeasuringPing)
-            {
-                TriggerServerPing(shard, regionCode);
-            }
-            ping = _currentPingMs;
-        }
 
         // Location from LocationStateMachine & DB Fallback
         var locState = _parser.LocationMachine.State;
@@ -6788,10 +6549,6 @@ public class PhotinoBridge
             if (!string.IsNullOrEmpty(latestShard))
             {
                 p.Meta["shard"] = latestShard;
-                if (targetParser == null || targetParser == _parser)
-                {
-                    TriggerServerPing(latestShard);
-                }
             }
         }
         catch { }
@@ -7907,7 +7664,7 @@ public class PhotinoBridge
             DefaultRefineryRegion = ScreenCapture.GetDefaultRefineryRegion(),
             ScreenWidth = sw,
             ScreenHeight = sh,
-            IsWalletScanBoxVisible = _walletScanIndicator.IsVisible,
+            IsWalletScanBoxVisible = false,
             IsContractScanBoxVisible = _contractScanIndicator.IsVisible
         };
     }
@@ -8002,26 +7759,13 @@ public class PhotinoBridge
                 Logger.Error("SaveDebugBmp", ex);
             }
 
-            int optScale = region.Height <= 65 ? 5 : (region.Height <= 110 ? 3 : (region.Height <= 180 ? 2 : 1));
-            var (invText, plainText) = await _ocrEngine.RecognizeDualPassAsync(raw, region.Width, region.Height, scale: optScale, padding: 24, boostContrast: false);
-            var bestText = WalletOcrTrigger.BestRead(invText, plainText);
-            var val = WalletOcrTrigger.ExtractBalance(bestText ?? invText ?? plainText);
             sw.Stop();
-
-            Logger.Log($"[OCR-Test] Region={region.Width}x{region.Height}@({region.X},{region.Y}), Scale={optScale}: Inv='{invText?.Trim()}', Plain='{plainText?.Trim()}' -> {val?.ToString() ?? "null"}");
-
-            if (val.HasValue)
-            {
-                _walletScanIndicator.FlashGreen();
-                OnBalanceCaptured(val.Value);
-            }
-
             return new OcrTestResultDto
             {
-                Success = val.HasValue,
+                Success = false,
                 Target = target,
-                RecognizedText = bestText?.Trim() ?? (!string.IsNullOrEmpty(invText) ? invText.Trim() : (!string.IsNullOrEmpty(plainText) ? plainText.Trim() : "(Kein Text erkannt)")),
-                ExtractedValue = val,
+                RecognizedText = "Wallet-OCR wurde durch die offizielle Star Citizen SDK 5.0 gRPC Telemetry API (uec_balance) ersetzt.",
+                ExtractedValue = null,
                 DurationMs = (int)sw.ElapsedMilliseconds,
                 Region = region
             };
@@ -8076,8 +7820,6 @@ public class PhotinoBridge
                 savedCount++;
             }
         }
-
-        _walletScanIndicator.FlashGreen();
 
         return new
         {
@@ -8238,7 +7980,6 @@ public class PhotinoBridge
         {
             if (isLive)
             {
-                _walletCapture.ProcessLine(rawLine);
                 _auroraService.ProcessLiveLine(rawLine);
                 if (_isWebviewReady && (
                     (rawLine.Contains("<Join PU>", StringComparison.OrdinalIgnoreCase) && rawLine.Contains("shard[", StringComparison.OrdinalIgnoreCase)) ||
@@ -8319,11 +8060,6 @@ public class PhotinoBridge
                 CheckAndTriggerToast(entry, dto);
                 Database.InsertCustomEvent(_activeSessionName ?? "Game.log", entry.Time, entry.Kind, entry.Amount, entry.Detail ?? "", entry.Ship);
 
-                if (entry.Kind == EventKind.Maintenance && (entry.Detail?.Contains("Betankung") == true || entry.Detail?.Contains("Refuel") == true || entry.Detail?.Contains("Wartung") == true))
-                {
-                    _walletCapture.Trigger();
-                }
-
                 bool isFinancial = entry.Amount != 0 && MapCategory(entry.Kind) == "wallet";
                 if (isFinancial)
                 {
@@ -8374,7 +8110,6 @@ public class PhotinoBridge
                         }
                         else
                         {
-                            TriggerServerPing(curShard);
                             Database.UpsertShardVisit(curShard, entry.Time, 0, null, true);
                         }
                         Broadcast("SERVER_SHARDS_UPDATED", Database.GetAllServerShards());
@@ -8447,8 +8182,7 @@ public class PhotinoBridge
             }
             else if (s.ToastCrimeEnabled && entry.Kind == EventKind.Crime && (entry.Detail?.Contains("Verbrechen gegen dich", StringComparison.OrdinalIgnoreCase) == true))
             {
-                var toast = AchievementToastData.ForCrimeAgainstPlayer(entry.Detail);
-                _toastOverlay.ShowToast("⚔", toast.HeaderText, toast.Title, toast.Subtitle, 0x004444EFu);
+                _toastOverlay.ShowToast("⚔", "VERBRECHEN GEGEN DICH", entry.Detail, "Feindliche Aktion registriert", 0x004444EFu);
             }
         }
         catch (Exception ex)

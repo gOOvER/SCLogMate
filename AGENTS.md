@@ -9,7 +9,7 @@ Read it before writing code.
 |---|---|
 | **Name** | SCLogMate |
 | **Repo** | `gOOvER/SCLogMate` |
-| **Framework** | .NET 10 / Avalonia UI (WinExe) |
+| **Framework** | .NET 10 / Photino.NET + React 19 (WinExe) |
 | **Workspace** | `x:\Github Workspace\SCLogReader` |
 | **Version** | `<Version>` in `SCLogMate.csproj` |
 | **Language** | German UI, German/English log parsing |

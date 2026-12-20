@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace SCLogMate.Core;
@@ -76,36 +75,6 @@ public partial class FactionReputation : ObservableObject
     }
 
     public string MissionsCountText => $"{CompletedMissions} {(CompletedMissions == 1 ? "Auftrag" : "Aufträge")}";
-
-    private static readonly IBrush BrushSicherheit = new SolidColorBrush(Color.Parse("#38BDF8"));
-    private static readonly IBrush BrushFracht = new SolidColorBrush(Color.Parse("#FFB23E"));
-    private static readonly IBrush BrushIndustrie = new SolidColorBrush(Color.Parse("#34D399"));
-    private static readonly IBrush BrushUnterwelt = new SolidColorBrush(Color.Parse("#F87171"));
-    private static readonly IBrush BrushDefault = new SolidColorBrush(Color.Parse("#A371F7"));
-
-    private static readonly IBrush BgBrushSicherheit = new SolidColorBrush(Color.Parse("#1A1D6FA5"));
-    private static readonly IBrush BgBrushFracht = new SolidColorBrush(Color.Parse("#1AFFB23E"));
-    private static readonly IBrush BgBrushIndustrie = new SolidColorBrush(Color.Parse("#1A34D399"));
-    private static readonly IBrush BgBrushUnterwelt = new SolidColorBrush(Color.Parse("#1AF87171"));
-    private static readonly IBrush BgBrushDefault = new SolidColorBrush(Color.Parse("#1AA371F7"));
-
-    public IBrush CategoryBrush => Category switch
-    {
-        "Sicherheit" => BrushSicherheit,
-        "Fracht" => BrushFracht,
-        "Industrie" => BrushIndustrie,
-        "Unterwelt" => BrushUnterwelt,
-        _ => BrushDefault
-    };
-
-    public IBrush CategoryBgBrush => Category switch
-    {
-        "Sicherheit" => BgBrushSicherheit,
-        "Fracht" => BgBrushFracht,
-        "Industrie" => BgBrushIndustrie,
-        "Unterwelt" => BgBrushUnterwelt,
-        _ => BgBrushDefault
-    };
 
     public void NotifyStateChanged()
     {

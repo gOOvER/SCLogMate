@@ -1,8 +1,5 @@
 using System;
 using System.Runtime.InteropServices;
-using Avalonia;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using SCLogMate.Models;
 
 namespace SCLogMate.Core.Ocr;
@@ -91,27 +88,6 @@ public static class ScreenCapture
             if (hBmp != IntPtr.Zero) DeleteObject(hBmp);
             if (hdcMem != IntPtr.Zero) DeleteDC(hdcMem);
             ReleaseDC(IntPtr.Zero, hdc);
-        }
-    }
-
-    /// <summary>Erfasst einen Bildschirmbereich direkt als Avalonia WriteableBitmap für Freeze-Frame Overlays.</summary>
-    public static WriteableBitmap? CaptureToBitmap(int x, int y, int w, int h)
-    {
-        var raw = Capture(x, y, w, h);
-        if (raw == null) return null;
-
-        try
-        {
-            var wb = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
-            using (var fb = wb.Lock())
-            {
-                Marshal.Copy(raw, 0, fb.Address, raw.Length);
-            }
-            return wb;
-        }
-        catch
-        {
-            return null;
         }
     }
 

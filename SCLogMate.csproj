@@ -7,7 +7,6 @@
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
-    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>SCLogMate</AssemblyName>
     <Product>SCLogMate</Product>
@@ -29,7 +28,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="SCLogMate.ico" />
     <EmbeddedResource Include="SCLogMate.ico" />
     <EmbeddedResource Include="Data\blueprints.json" />
     <EmbeddedResource Include="Data\seed_data.json" />
@@ -45,11 +43,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="12.2.2" />
-    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
-    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Google.Protobuf" Version="3.37.1" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
@@ -57,8 +50,6 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
-    <!-- Transitive vulnerability override for Avalonia.Desktop -> Avalonia.FreeDesktop (GHSA-xrw6-gwf8-vvr9) -->
-    <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
     <PackageReference Include="Photino.NET" Version="4.0.16" />
   </ItemGroup>
 

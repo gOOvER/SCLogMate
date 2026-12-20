@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using Avalonia;
 using SCLogMate.Core;
 using SCLogMate.Models;
 
@@ -376,11 +375,6 @@ pre {{ background: #1e293b; color: #38bdf8; padding: 16px; border-radius: 8px; b
 
         window.WaitForClose();
     }
-
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
-        .UsePlatformDetect()
-        .WithInterFont()
-        .LogToTrace();
 
     static void Scan(string target)
     {
