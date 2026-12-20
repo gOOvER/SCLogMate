@@ -86,6 +86,28 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ snapshot, onNaviga
   const [holdMs, setHoldMs] = useState<number>(0);
   const [lastActionResult, setLastActionResult] = useState<string | null>(null);
 
+  // Official CIG SDK version check
+  const [sdkStatus, setSdkStatus] = useState<{
+    currentTag: string;
+    latestTag?: string | null;
+    updateAvailable: boolean;
+    releaseUrl: string;
+    docsUrl: string;
+  } | null>(null);
+  const [sdkChecking, setSdkChecking] = useState(false);
+
+  const checkSdkVersion = async (force = false) => {
+    setSdkChecking(true);
+    try {
+      const res = await bridge.sendRequest<any>('telemetry_check_sdk_version', { force });
+      if (res) setSdkStatus(res);
+    } catch {
+      // ignore offline
+    } finally {
+      setSdkChecking(false);
+    }
+  };
+
   useEffect(() => {
     if (snapshot) setLive(snapshot);
   }, [snapshot]);
@@ -99,6 +121,8 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ snapshot, onNaviga
       if (s?.telemetryHost) setHostInput(s.telemetryHost);
       if (s?.telemetryPort) setPortInput(s.telemetryPort);
     }).catch(() => {});
+
+    checkSdkVersion(false);
   }, []);
 
   const loadActions = async () => {
@@ -235,8 +259,26 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ snapshot, onNaviga
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-slate-100 tracking-wide">
-                Star Citizen Telemetry API <span className="text-cyan-400 font-mono text-xs">SDK 5.0.4 · gRPC</span>
+                Star Citizen Telemetry API <span className="text-cyan-400 font-mono text-xs">SDK {live?.sdkVersion || '5.0.4'} · gRPC</span>
               </h2>
+              {sdkStatus?.updateAvailable ? (
+                <button
+                  onClick={() => bridge.openExternalUrl(sdkStatus.releaseUrl)}
+                  className="px-2 py-0.5 rounded text-[10px] font-mono font-bold border bg-amber-950/70 border-amber-500/60 text-amber-300 hover:bg-amber-900/70 transition cursor-pointer animate-pulse"
+                  title={`Neue CIG SDK Version verfügbar: ${sdkStatus.latestTag} (aktuell: ${sdkStatus.currentTag})`}
+                >
+                  ⬆ Neues CIG SDK: {sdkStatus.latestTag}
+                </button>
+              ) : (
+                <button
+                  onClick={() => checkSdkVersion(true)}
+                  disabled={sdkChecking}
+                  className="px-2 py-0.5 rounded text-[10px] font-mono border bg-slate-900/80 border-slate-700/80 text-slate-400 hover:text-cyan-300 hover:border-cyan-700/60 transition cursor-pointer"
+                  title="Auf neue offizielle Star Citizen SDK Releases (cig-oss/starcitizen-sdk) prüfen"
+                >
+                  {sdkChecking ? 'SDK prüfen...' : sdkStatus?.latestTag ? `SDK aktuell (${sdkStatus.latestTag})` : 'SDK prüfen'}
+                </button>
+              )}
               <span
                 className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
                   isConnected

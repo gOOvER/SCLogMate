@@ -76,13 +76,21 @@ Any change to the SQLite schema, tables, columns, indexes, data cleanups, or par
 
 ---
 
+## Official Star Citizen SDK & Telemetry API Reference
+
+- **RSI Developers Portal:** `https://developers.robertsspaceindustries.com/`
+- **Telemetry API Docs:** `https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/`
+- **Official SDK Releases (GitHub):** `https://github.com/cig-oss/starcitizen-sdk/releases` (`https://api.github.com/repos/cig-oss/starcitizen-sdk/releases/latest`)
+- **Currently Integrated SDK Release:** `sc-5.0.4` (`Protos/sc/game/telemetry/v1/api.proto` & `types.proto`, tracked in `Core/Telemetry/SdkUpdateChecker.cs`)
+- **Scope Rule:** Always **ignore `sc-stardeck-plugin` / StarDeck** (Elgato Stream Deck plugin).
+- **Mandatory SDK Update Check:** Whenever working on SCLogMate updates, releases, or telemetry features, **always check `cig-oss/starcitizen-sdk` for a newer SDK release** (`gh release list --repo cig-oss/starcitizen-sdk --limit 5` or GitHub API). If a newer release exists, download its `.proto` files, diff `api.proto` and `types.proto`, update `Protos/sc/game/telemetry/v1/`, `Core/Telemetry/SdkUpdateChecker.cs`, `ScTelemetryService.cs`, `TelemetrySnapshot.cs`, and the React UI accordingly.
+
+---
+
 ## OCR subsystem
 
-The `Core/Ocr/` directory contains five services. Key invariants:
+The `Core/Ocr/` directory handles non-telemetry OCR (RS Radar signatures, Refinery Kiosk, ASOP/VLM Ship Loadouts). Wallet OCR was removed and replaced by the official CIG SDK 5.0 gRPC Telemetry API (`actor.state.uec_balance`). Key invariants:
 
-- **WalletCapture** uses cross-grab confirmation (same value 2× in one burst)
-  and dual-read misread protection in `BestRead` (diverging passes → reject).
-  Do not remove either safety layer.
 - **OcrEngineService** serializes all OCR calls through `_ocrLock`. Every
   method must acquire and release it, including `Dispose()`.
 - **RsOcrScanner** uses `AutoReset=false` timers with

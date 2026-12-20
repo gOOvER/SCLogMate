@@ -3418,6 +3418,17 @@ public class PhotinoBridge
                     SendResponse(req.Id, "telemetry_snapshot_response", _telemetryService.GetLatestSnapshot());
                     break;
 
+                case "telemetry_check_sdk_version":
+                {
+                    bool force = req.Payload.HasValue && req.Payload.Value.TryGetProperty("force", out var fProp) && fProp.GetBoolean();
+                    _ = Task.Run(async () =>
+                    {
+                        var sdkStatus = await SdkUpdateChecker.CheckLatestAsync(force);
+                        SendResponse(req.Id, "telemetry_check_sdk_version_response", sdkStatus);
+                    });
+                    break;
+                }
+
                 case "telemetry_connect":
                 {
                     var ts = Settings.Load();
