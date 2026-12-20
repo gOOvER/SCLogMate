@@ -4,6 +4,7 @@ import {
   HardDrive,
   RefreshCw,
   Monitor,
+  Radio,
   Sparkles,
   ArrowUpCircle,
 } from 'lucide-react';
@@ -13,6 +14,9 @@ import { useI18n } from '../i18n';
 interface MasterHeaderProps {
   status: AppStatus | null;
   isGameRunning?: boolean;
+  telemetryConnected?: boolean;
+  telemetryState?: string;
+  onOpenTelemetry?: () => void;
   isScanning: boolean;
   loading?: boolean;
   updateInfo?: UpdateInfoDto | null;
@@ -25,6 +29,9 @@ interface MasterHeaderProps {
 export const MasterHeader: React.FC<MasterHeaderProps> = ({
   status,
   isGameRunning = false,
+  telemetryConnected = false,
+  telemetryState = 'Disconnected',
+  onOpenTelemetry,
   isScanning,
   updateInfo,
   onOpenUpdateModal,
@@ -109,6 +116,30 @@ export const MasterHeader: React.FC<MasterHeaderProps> = ({
           />
           <span className="hidden sm:inline">{isGameRunning ? t('header.liveGame') : t('header.offline')}</span>
         </div>
+
+        {/* Official CIG SDK 5.0.0 gRPC Telemetry API Status Pill */}
+        <button
+          onClick={onOpenTelemetry}
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-mono font-semibold transition-all shrink-0 cursor-pointer ${
+            telemetryConnected
+              ? 'bg-cyan-950/50 border-cyan-500/60 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.25)]'
+              : telemetryState === 'AuthError' || telemetryState === 'RateLimited'
+              ? 'bg-amber-950/50 border-amber-500/60 text-amber-300'
+              : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-cyan-800/60 hover:text-cyan-300'
+          }`}
+          title={
+            telemetryConnected
+              ? 'Star Citizen SDK 5.0 gRPC Telemetry API aktiv (127.0.0.1:2942)'
+              : telemetryState === 'AuthError'
+              ? 'Telemetry API Passphrase fehlt oder ungültig — klicken zum Konfigurieren'
+              : 'Star Citizen SDK 5.0 gRPC Telemetry API öffnen'
+          }
+        >
+          <Radio className={`w-3 h-3 ${telemetryConnected ? 'text-cyan-400 animate-pulse' : ''}`} />
+          <span className="hidden md:inline">
+            {telemetryConnected ? 'API LIVE' : telemetryState === 'AuthError' ? 'API AUTH' : 'API 5.0'}
+          </span>
+        </button>
 
         {/* Trenner */}
         <span className="text-slate-700 hidden lg:inline">|</span>

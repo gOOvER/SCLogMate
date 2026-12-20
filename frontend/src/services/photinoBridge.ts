@@ -69,8 +69,250 @@ export interface HudTelemetry {
   activeMissionGiver: string;
   activeMissionReward: number;
   activeMissionStatus: string;
+  activeMissionObjective?: string | null;
+  activeMissionProgress?: string | null;
   sessionSpanText: string;
   selectedSession: string;
+  telemetryConnected?: boolean;
+  telemetryState?: string;
+  crimeStat?: number;
+  serverFps?: number | null;
+  clientFps?: number | null;
+  qtState?: string | null;
+  qtEtaSeconds?: number | null;
+  shipHealth?: number | null;
+  shipShieldLevel?: number | null;
+  shipMasterMode?: string | null;
+  shipSpeed?: number | null;
+  shipHydrogenFuel?: number | null;
+  shipQuantumFuel?: number | null;
+  actorHealth?: number | null;
+  actorLocomotion?: string | null;
+}
+
+export interface TelemetryGaugeDto {
+  current: number;
+  max: number;
+  ratio: number;
+}
+
+export interface TelemetryAvailabilityDto {
+  enabled: boolean;
+  active: boolean;
+}
+
+export interface TelemetryLocationNameDto {
+  id: string;
+  displayName: string;
+}
+
+export interface TelemetryVitalsDto {
+  health?: TelemetryGaugeDto | null;
+  oxygen?: TelemetryGaugeDto | null;
+  hunger?: TelemetryGaugeDto | null;
+  thirst?: TelemetryGaugeDto | null;
+  bodyTemperature?: TelemetryGaugeDto | null;
+  heartRate: number;
+  gravity: number;
+  pressure: number;
+  intoxicationLevel: number;
+}
+
+export interface TelemetryEnvironmentDto {
+  externalTemperature: number;
+  ambientRadiationRate: number;
+  breathableAtmosphere: boolean;
+}
+
+export interface TelemetryContractDto {
+  revision: number;
+  contractId: string;
+  title: string;
+  giverName: string;
+  currentObjective?: string | null;
+  objectivesCompleted: number;
+  objectivesTotal: number;
+  endsAtUnixMs?: number | null;
+}
+
+export interface TelemetryActorDto {
+  playerName: string;
+  uecBalance: number;
+  crimeStat: number;
+  locomotion: string;
+  crewRole: string;
+  seatName: string;
+  operatorMode?: string | null;
+  locationHierarchy: TelemetryLocationNameDto[];
+  jurisdiction?: TelemetryLocationNameDto | null;
+  armisticeZone: boolean;
+  trackedContract?: TelemetryContractDto | null;
+  vitals?: TelemetryVitalsDto | null;
+  environment?: TelemetryEnvironmentDto | null;
+}
+
+export interface TelemetryQuantumDto {
+  state: string;
+  spoolRatio: number;
+  calibrationRatio: number;
+  destinationId?: string | null;
+  destinationName?: string | null;
+  etaSeconds?: number | null;
+  remainingDistanceM?: number | null;
+}
+
+export interface TelemetryPowerDto {
+  powerplants: boolean;
+  engines: boolean;
+  weapons: boolean;
+  coolers: boolean;
+  lifeSupport: boolean;
+  gravityGenerators: boolean;
+  sensors: boolean;
+  shieldGenerators: boolean;
+  shieldEmitters: boolean;
+}
+
+export interface TelemetryAnnunciatorsDto {
+  pwr: string;
+  wpn: string;
+  thr: string;
+  shld: string;
+  cool: string;
+  qdrv: string;
+  radr: string;
+  prox: string;
+  hit: string;
+  misl: string;
+}
+
+export interface TelemetryFlightInstrumentsDto {
+  speed: number;
+  hydrogenFuel: number;
+  quantumFuel?: number | null;
+  gMeterCurrent?: number | null;
+  gMeterMax?: number | null;
+  boostEngaged: boolean;
+  boostOutput: number;
+  boostReserves: number;
+  boostCritical: boolean;
+  altitude?: number | null;
+  radarAltitude: number;
+  verticalSpeed: number;
+  atmosphericDensity: number;
+  heading: number;
+}
+
+export interface TelemetryFlightSettingsDto {
+  coupled?: TelemetryAvailabilityDto | null;
+  esp?: TelemetryAvailabilityDto | null;
+  gravityComp?: TelemetryAvailabilityDto | null;
+  gSafe?: TelemetryAvailabilityDto | null;
+  cruiseMode?: TelemetryAvailabilityDto | null;
+  speedLimiter?: TelemetryAvailabilityDto | null;
+  proximityAssist?: TelemetryAvailabilityDto | null;
+  stability?: TelemetryAvailabilityDto | null;
+  ifcsCore?: TelemetryAvailabilityDto | null;
+  nightVision: boolean;
+}
+
+export interface TelemetryVehicleDto {
+  name: string;
+  className: string;
+  manufacturer: string;
+  type: string;
+  lightsEnabled: boolean;
+  health?: number | null;
+  doorOpenState?: string | null;
+  doorLockState?: string | null;
+  shieldLevel?: number | null;
+  shieldFaces: number[];
+  masterMode?: string | null;
+  masterModeSpooled: boolean;
+  isLanded: boolean;
+  gear?: string | null;
+  vtol?: string | null;
+  transformation?: string | null;
+  power?: TelemetryPowerDto | null;
+  annunciators?: TelemetryAnnunciatorsDto | null;
+  quantumTravel?: TelemetryQuantumDto | null;
+  instruments?: TelemetryFlightInstrumentsDto | null;
+  flightSettings?: TelemetryFlightSettingsDto | null;
+}
+
+export interface TelemetryWeaponDto {
+  name: string;
+  isPowered: boolean;
+  readyToFire: boolean;
+  containedInPreset: boolean;
+}
+
+export interface TelemetryCountermeasureDto {
+  type: string;
+  amount: number;
+}
+
+export interface TelemetryWeaponsDto {
+  presetIndex: number;
+  presetName: string;
+  gimbalsLocked: boolean;
+  staggeredFire: boolean;
+  useLagPips: boolean;
+  weapons: TelemetryWeaponDto[];
+  countermeasures: TelemetryCountermeasureDto[];
+}
+
+export interface TelemetryDebugDto {
+  fps: number;
+  frameTimeMs: number;
+  mainThreadMs: number;
+  renderThreadMs: number;
+  gpuMs?: number | null;
+  vramUsedMb?: number | null;
+  vramBudgetMb?: number | null;
+  pingMs?: number | null;
+  packetLossPercent?: number | null;
+  bitsPerSecondIn?: number | null;
+  bitsPerSecondOut?: number | null;
+  serverFps?: number | null;
+  serverMinFrameTimeMs?: number | null;
+  serverMaxFrameTimeMs?: number | null;
+  serverHitchCount?: number | null;
+  universeTimeUnixMs: number;
+  shardId?: string | null;
+  shardName?: string | null;
+}
+
+export interface TelemetrySnapshotDto {
+  connectionState: string;
+  isConnected: boolean;
+  endpoint: string;
+  sdkVersion: string;
+  lastError?: string | null;
+  sequence: number;
+  gameTimeUnixMs: number;
+  streamHz: number;
+  gameState: string;
+  menuOpen: boolean;
+  gameMode: string;
+  debug?: TelemetryDebugDto | null;
+  actor?: TelemetryActorDto | null;
+  vehicle?: TelemetryVehicleDto | null;
+  weapons?: TelemetryWeaponsDto | null;
+  turretLightAmplification?: boolean | null;
+  recentEvents: string[];
+}
+
+export interface TriggerableActionDto {
+  actionName: string;
+  category: string;
+  holdable: boolean;
+}
+
+export interface TriggerActionResultDto {
+  success: boolean;
+  status: string;
+  message: string;
 }
 
 export interface PilotProfile {
@@ -994,6 +1236,16 @@ export interface SettingsDto {
   autostartEnabled?: boolean;
   debugMode?: boolean;
   hotasProfilerEnabled?: boolean;
+
+  // Star Citizen SDK 5.0.0 Telemetry gRPC API Settings
+  telemetryEnabled?: boolean;
+  telemetryHost?: string;
+  telemetryPort?: number;
+  telemetryPassphraseConfigured?: boolean;
+  telemetryPassphrase?: string;
+  telemetryStreamIntervalMs?: number;
+  telemetryDebugInfoEnabled?: boolean;
+  telemetryActionsEnabled?: boolean;
 }
 
 export interface HotasCurveDto {

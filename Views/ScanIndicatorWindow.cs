@@ -40,7 +40,7 @@ public class ScanIndicatorWindow : Window
     public ScanIndicatorWindow(string title, string hexColor)
     {
         _title = title;
-        SystemDecorations = SystemDecorations.None;
+        WindowDecorations = WindowDecorations.None;
         Background = Brushes.Transparent;
         Topmost = true;
         ShowInTaskbar = false;

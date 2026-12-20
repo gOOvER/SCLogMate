@@ -24,6 +24,7 @@ import { useI18n } from '../i18n';
 
 export type NavTabId =
   | 'events'
+  | 'telemetry'
   | 'finances'
   | 'missions'
   | 'reputation'
@@ -146,6 +147,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: t('nav.categoryCore'),
       items: [
         { id: 'events', label: t('nav.hubLogbook'), icon: Scroll, badge: liveEventCount },
+        { id: 'telemetry', label: 'Live-Telemetrie', icon: Activity },
         { id: 'missions', label: t('nav.hubMissions'), icon: Target },
         { id: 'finances', label: t('nav.hubFinances'), icon: Coins, badge: refineryCount },
       ],

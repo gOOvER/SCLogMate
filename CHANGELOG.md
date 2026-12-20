@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Official Star Citizen SDK 5.0.0/5.0.4 gRPC Telemetry API Integration (`Protos/sc/game/telemetry/v1/`, `Core/Telemetry/ScTelemetryService.cs`, `Core/Telemetry/TelemetrySnapshot.cs`, `Core/Telemetry/UserCfgTelemetryHelper.cs`, `Core/Photino/PhotinoBridge.cs`)**:
+  - Added official CIG Protocol Buffers definitions (`api.proto`, `types.proto`) from `starcitizen-sdk-sc-5.0.4` with automated C# gRPC client code generation (`Grpc.Net.Client`, `Google.Protobuf`, `Grpc.Tools`).
+  - Implemented `ScTelemetryService` streaming live 20 Hz game state from the local Star Citizen gRPC server (`127.0.0.1:2942`) with `authorization: Bearer <passphrase>` metadata, strict `UNAUTHENTICATED` / `RESOURCE_EXHAUSTED` retry guards, exponential backoff on `UNAVAILABLE`, tracked-contract revision caching, and discrete `EventsFrame` handling (`ActorSpawn`, `ActorDead`, `ActorDowned`, `ActorEnterSeat`, `ActorLeaveSeat`, `ActorRespawn`).
+  - Stored the Telemetry passphrase securely encrypted via Windows DPAPI (`%APPDATA%\SCLogMate\telemetry-passphrase.dat`) — never in plaintext `settings.json`.
+  - Automatically switches live HUD telemetry (pilot handle, exact live `uec_balance` with automatic delta ledger recording, location hierarchy, jurisdiction, armistice zone, CrimeStat, tracked contract + live objective/progress, active ship, hull/shields/master mode/speed/fuel, Quantum Travel state/destination/ETA, client FPS, server FPS, ping, and shard name) to the gRPC API whenever connected, while keeping `Game.log` parsing intact for historical sessions and seamless fallback.
+  - Automatically pauses mobiGlas Wallet OCR while live gRPC `uec_balance` streaming is active.
+  - Added `UserCfgTelemetryHelper` for 1-click writing of `server.game.telemetry.*` directives to `StarCitizen\LIVE\user.cfg` and automatic passphrase import.
+- **Live Telemetry Cockpit, Interactive Game Actions & Telemetry Settings UI (`frontend/src/views/TelemetryView.tsx`, `frontend/src/views/SettingsView.tsx`, `frontend/src/components/MasterHeader.tsx`, `frontend/src/components/HudBar.tsx`, `frontend/src/components/Sidebar.tsx`)**:
+  - Added a dedicated `Live-Telemetrie` sidebar view displaying real-time actor vitals & environment, ship flight instruments, shield/hull/fuel gauges, Quantum Travel status, 10-indicator annunciator warning panel, weapons & countermeasures, and client/server performance debug metrics.
+  - Added an interactive `TriggerGameAction` control panel that fetches `ListTriggerableActions`, filters by category/search, and triggers non-combat actions (with optional `hold_ms` support for holdable actions such as charged ping).
+  - Added a clickable `API LIVE` / `API AUTH` / `API 5.0` status pill in `MasterHeader`, a `gRPC LIVE` badge in `HudBar`, and a dedicated `📡 Telemetry API (SDK 5.0)` settings sub-tab with DPAPI passphrase input (`autoComplete="new-password"`) and `user.cfg` auto-configuration.
+
+### Changed
+- **Dependency Updates & Avalonia 12.2.2 Migration (`SCLogMate.csproj`, `frontend/package.json`, `ViewModels/MainViewModel.cs`, `Views/ScanIndicatorWindow.cs`)**:
+  - Updated all NuGet packages to latest versions, superseding Dependabot PRs #31, #32, and #33: `Avalonia` / `Avalonia.Desktop` / `Avalonia.Themes.Fluent` / `Avalonia.Fonts.Inter` to `12.2.2`, `Avalonia.Controls.DataGrid` to `12.1.2`, `Microsoft.Data.Sqlite` to `11.0.1`, `System.Security.Cryptography.ProtectedData` to `11.0.1`, and `Tmds.DBus.Protocol` to `0.95.2`.
+  - Updated `Views/ScanIndicatorWindow.cs` (`WindowDecorations`) and `ViewModels/MainViewModel.cs` (`Avalonia.Input.Platform`) for full Avalonia 12 compatibility.
+  - Updated all frontend npm dependencies (`react`, `react-dom`, `lucide-react`, `tailwindcss`, `@tailwindcss/vite`, `@fontsource/*`, `vite`) with 0 audit vulnerabilities.
+  - Bumped application version to `1.5.0`.
+
 - **In-Game Campaign & Event Progress Tracker (`Core/CampaignCatalog.cs`, `Core/Photino/PhotinoBridge.cs`, `frontend/src/components/CampaignsTab.tsx`, `frontend/src/views/MissionsView.tsx`, `frontend/src/services/photinoBridge.ts`)**:
   - Implemented comprehensive campaign & event progression tracking modeled after CIG DataCore `ScenarioProgress` (supporting *RSI Discovery Month*, *Orison Relief Services*, *Alliance Aid*, and *Return of XenoThreat*).
   - Displays overall points earned, tier milestones (Tier 1–4), reward badges, and exact item unlocks (components, liveries, armors, and weapons).

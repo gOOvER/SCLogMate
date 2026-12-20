@@ -50,8 +50,11 @@ import { useI18n } from '../i18n';
 export const SettingsView: React.FC = () => {
   const { locale, setLocale } = useI18n();
   const [activeSubTab, setActiveSubTab] = useState<
-    'general' | 'wipe' | 'hud' | 'ocr' | 'uex' | 'audio' | 'plugins' | 'database' | 'developer'
+    'general' | 'telemetry' | 'wipe' | 'hud' | 'ocr' | 'uex' | 'audio' | 'plugins' | 'database' | 'developer'
   >('general');
+  const [telemetryPassInput, setTelemetryPassInput] = useState('');
+  const [showTelemetryPass, setShowTelemetryPass] = useState(false);
+  const [telemetryBusy, setTelemetryBusy] = useState(false);
   const [settings, setSettings] = useState<SettingsDto>({
     logPath: 'J:\\StarCitizen\\LIVE\\logbackups\\game.log',
     autoOcrEnabled: true,
@@ -777,11 +780,11 @@ export const SettingsView: React.FC = () => {
             <div className="flex items-center space-x-2">
               <h1 className="text-xl font-bold text-white tracking-wide">{locale === 'en' ? 'SETTINGS & OPTIONS' : 'EINSTELLUNGEN & OPTIONEN'}</h1>
               <span className="px-2 py-0.5 text-xs font-semibold rounded bg-sky-950 text-sky-400 border border-sky-800">
-                SCLogMate 1.3
+                SCLogMate 1.5
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-1 font-mono">
-              Konfiguration für Game.log Parser, HUD-Overlays, Tesseract OCR, Aurora und Externe APIs
+              Konfiguration für Star Citizen SDK 5.0 Telemetry API, Game.log Parser, HUD-Overlays, OCR, Aurora und Externe APIs
             </p>
           </div>
         </div>
@@ -814,6 +817,7 @@ export const SettingsView: React.FC = () => {
       <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
         {[
           { id: 'general', label: locale === 'en' ? '📁 General' : '📁 Allgemein', icon: Folder },
+          { id: 'telemetry', label: locale === 'en' ? '📡 Telemetry API (SDK 5.0)' : '📡 Telemetry API (SDK 5.0)', icon: Radio },
           { id: 'wipe', label: locale === 'en' ? '⏳ Wipe & Filter' : '⏳ Wipe & Filter', icon: Clock },
           { id: 'hud', label: locale === 'en' ? '🖥 Overlays & HUD' : '🖥 Overlays & HUD', icon: Eye },
           { id: 'ocr', label: locale === 'en' ? '👁 mobiGlas & OCR' : '👁 mobiGlas & OCR', icon: Radio },
@@ -841,6 +845,217 @@ export const SettingsView: React.FC = () => {
           );
         })}
       </div>
+
+      {/* Tab: Star Citizen SDK 5.0 Telemetry API */}
+      {activeSubTab === 'telemetry' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Card 1: gRPC Connection & Passphrase */}
+          <div className="p-6 rounded-xl bg-slate-900/60 border border-cyan-900/60 space-y-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-cyan-400 flex items-center space-x-2">
+                  <Radio className="w-4 h-4" />
+                  <span>STAR CITIZEN SDK 5.0.4 TELEMETRY API (gRPC)</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  Offizielle lokale gRPC-Verbindung zum laufenden Star Citizen Client (Standard: 127.0.0.1:2942).
+                </p>
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.telemetryEnabled ?? true}
+                  onChange={(e) => setSettings({ ...settings, telemetryEnabled: e.target.checked })}
+                  className="w-4 h-4 accent-cyan-500 rounded"
+                />
+                <span className="text-xs font-mono text-slate-200">Aktiv</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="col-span-2">
+                <label className="block text-xs font-mono text-slate-400 mb-1">Host</label>
+                <input
+                  type="text"
+                  value={settings.telemetryHost ?? '127.0.0.1'}
+                  onChange={(e) => setSettings({ ...settings, telemetryHost: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-mono text-slate-400 mb-1">Port</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={settings.telemetryPort ?? 2942}
+                  onChange={(e) => setSettings({ ...settings, telemetryPort: Number(e.target.value) || 2942 })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+            </div>
+
+            {(settings.telemetryHost ?? '127.0.0.1') !== '127.0.0.1' && (settings.telemetryHost ?? '') !== 'localhost' && (
+              <div className="p-3 rounded-lg bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Hinweis: Die CIG Telemetry API ist unverschlüsselt. Remote-Hosts nur in vertrauenswürdigen LANs verwenden.</span>
+              </div>
+            )}
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-mono text-slate-400">Game Telemetry Passphrase</label>
+                {settings.telemetryPassphraseConfigured && (
+                  <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-700/50">
+                    ✓ DPAPI-verschlüsselt gespeichert
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type={showTelemetryPass ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  value={telemetryPassInput}
+                  onChange={(e) => setTelemetryPassInput(e.target.value)}
+                  placeholder={settings.telemetryPassphraseConfigured ? 'Neue Passphrase eingeben zum Überschreiben...' : 'Passphrase aus Star Citizen Optionen einfügen...'}
+                  className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono focus:outline-none focus:border-cyan-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowTelemetryPass(!showTelemetryPass)}
+                  className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 cursor-pointer"
+                  title="Anzeigen / Verbergen"
+                >
+                  {showTelemetryPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                disabled={telemetryBusy}
+                onClick={async () => {
+                  setTelemetryBusy(true);
+                  try {
+                    await bridge.sendRequest('telemetry_connect', {
+                      host: settings.telemetryHost ?? '127.0.0.1',
+                      port: settings.telemetryPort ?? 2942,
+                      passphrase: telemetryPassInput.trim() || undefined,
+                      enabled: settings.telemetryEnabled ?? true,
+                    });
+                    if (telemetryPassInput.trim()) {
+                      setSettings({ ...settings, telemetryPassphraseConfigured: true });
+                      setTelemetryPassInput('');
+                    }
+                    showToast('Telemetry API Verbindung gestartet');
+                  } finally {
+                    setTelemetryBusy(false);
+                  }
+                }}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5" /> Speichern &amp; Verbinden
+              </button>
+              <button
+                type="button"
+                disabled={telemetryBusy}
+                onClick={async () => {
+                  setTelemetryBusy(true);
+                  try {
+                    const res = await bridge.sendRequest<{ success: boolean; message: string }>('telemetry_import_user_cfg');
+                    showToast(res?.message || 'Import abgeschlossen');
+                    if (res?.success) setSettings({ ...settings, telemetryPassphraseConfigured: true });
+                  } finally {
+                    setTelemetryBusy(false);
+                  }
+                }}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-medium transition cursor-pointer"
+              >
+                <Key className="w-3.5 h-3.5" /> Aus user.cfg importieren
+              </button>
+            </div>
+          </div>
+
+          {/* Card 2: user.cfg Auto-Configuration */}
+          <div className="p-6 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-5">
+            <div>
+              <h2 className="text-sm font-bold text-amber-400 flex items-center space-x-2">
+                <FileText className="w-4 h-4" />
+                <span>STAR CITIZEN USER.CFG AUTO-KONFIGURATION</span>
+              </h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Schreibt die offiziellen <code className="text-cyan-300">server.game.telemetry.*</code> Konsolenvariablen direkt in deine <code className="text-cyan-300">user.cfg</code>.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-mono text-slate-400 mb-1">
+                  Stream-Intervall (ms) — Standard: 50 ms (20 Hz)
+                </label>
+                <input
+                  type="number"
+                  min={20}
+                  max={1000}
+                  step={10}
+                  value={settings.telemetryStreamIntervalMs ?? 50}
+                  onChange={(e) => setSettings({ ...settings, telemetryStreamIntervalMs: Number(e.target.value) || 50 })}
+                  className="w-40 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 font-mono focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <label className="flex items-center justify-between p-3 rounded-lg bg-slate-950/60 border border-slate-800 cursor-pointer">
+                <div>
+                  <div className="text-xs font-semibold text-slate-200">Debug-Statistiken (debug.displayinfo)</div>
+                  <div className="text-[11px] text-slate-400">Liefert Client-FPS, VRAM, Ping, Packet Loss, Server-FPS &amp; Shard-Name.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.telemetryDebugInfoEnabled ?? true}
+                  onChange={(e) => setSettings({ ...settings, telemetryDebugInfoEnabled: e.target.checked })}
+                  className="w-4 h-4 accent-cyan-500"
+                />
+              </label>
+
+              <label className="flex items-center justify-between p-3 rounded-lg bg-slate-950/60 border border-slate-800 cursor-pointer">
+                <div>
+                  <div className="text-xs font-semibold text-slate-200">Spiel-Aktionen erlauben (trigger.actions.enabled)</div>
+                  <div className="text-[11px] text-slate-400">Ermöglicht Fahrwerk, VTOL, Lichter, Türen &amp; Ping aus SCLogMate auszulösen.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.telemetryActionsEnabled ?? false}
+                  onChange={(e) => setSettings({ ...settings, telemetryActionsEnabled: e.target.checked })}
+                  className="w-4 h-4 accent-cyan-500"
+                />
+              </label>
+            </div>
+
+            <button
+              type="button"
+              disabled={telemetryBusy}
+              onClick={async () => {
+                setTelemetryBusy(true);
+                try {
+                  const res = await bridge.sendRequest<{ success: boolean; message: string }>('telemetry_apply_user_cfg', {
+                    passphrase: telemetryPassInput.trim() || undefined,
+                    streamIntervalMs: settings.telemetryStreamIntervalMs ?? 50,
+                    debugInfoEnabled: settings.telemetryDebugInfoEnabled ?? true,
+                    actionsEnabled: settings.telemetryActionsEnabled ?? false,
+                  });
+                  showToast(res?.message || 'user.cfg aktualisiert');
+                } finally {
+                  setTelemetryBusy(false);
+                }
+              }}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/50 text-amber-200 text-xs font-bold transition cursor-pointer"
+            >
+              <Zap className="w-4 h-4" /> Einstellungen in user.cfg schreiben
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Tab 1: Allgemein */}
       {activeSubTab === 'general' && (

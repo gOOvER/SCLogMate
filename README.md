@@ -17,13 +17,20 @@
 
 **The ultimate Star Citizen Live Log Companion, Industrial Suite & Analytics Assistant.**
 
-**SCLogMate** is a standalone Windows desktop companion designed specifically for **Star Citizen 4.x**. Built upon high-performance .NET 10 and a modern React 19 glassmorphic interface (Photino.NET), SCLogMate continuously monitors and interprets your local `Game.log` in real-time without hooking game memory or violating AntiCheat policies.
+**SCLogMate** is a standalone Windows desktop companion designed for **Star Citizen 4.x / 5.0**. Built upon high-performance .NET 10 and a modern React 19 glassmorphic interface (Photino.NET), SCLogMate integrates **CIG's official Star Citizen SDK 5.0.0/5.0.4 local gRPC Telemetry API (`127.0.0.1:2942`)** for real-time 20 Hz game state, live aUEC balance, flight instruments, and non-combat Game Actions—seamlessly paired with local `Game.log` parsing for historical sessions and automatic fallback, without hooking game memory or violating AntiCheat policies.
 
-From real-time financial ledgers and mobiGlas wallet OCR reconciliation to fleet management, ASOP terminal loadout scanning, mining crack calculators, 3D cargo packing, refinery tracking, and OBS streaming widgets—SCLogMate is the pilot's essential co-pilot for navigating the Verse.
+From real-time gRPC cockpit telemetry and financial ledgers to fleet management, ASOP terminal loadout scanning, mining crack calculators, 3D cargo packing, refinery tracking, and OBS streaming widgets—SCLogMate is the pilot's essential co-pilot for navigating the Verse.
 
 ---
 
 ## ✨ Features & Highlights (English)
+
+### 📡 Official Star Citizen SDK 5.0 gRPC Telemetry API
+- **Real-Time 20 Hz gRPC Client (`sc.game.telemetry.v1`)**: Connects directly to Star Citizen's official local telemetry server (`127.0.0.1:2942`) with DPAPI-encrypted passphrase storage.
+- **Live Telemetry Cockpit (`Live-Telemetrie`)**: Real-time actor vitals & environment, ship hull/shields/fuel/boost gauges, speed/heading/G-meter, Quantum Travel ETA & distance, 10-channel annunciator warning panel, weapons & countermeasures, and client/server FPS & VRAM debug stats.
+- **Interactive Game Actions (`TriggerGameAction`)**: Browse and trigger official non-combat game actions (landing gear, VTOL, lights, doors, charged ping with `hold_ms`, etc.) directly from SCLogMate.
+- **Zero-OCR Live aUEC Balance**: Automatically syncs your exact `uec_balance` and records wallet deltas when the Telemetry API is connected (falling back to mobiGlas OCR when offline).
+- **1-Click `user.cfg` Setup**: Automatically configures `server.game.telemetry.*` directives or imports your existing passphrase from `StarCitizen\LIVE\user.cfg`.
 
 ### 🖥️ Native In-Game Overlays & HUD
 - **Floating Mini-HUD (`Alt + H`)**:

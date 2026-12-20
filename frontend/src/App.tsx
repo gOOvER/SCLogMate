@@ -47,6 +47,7 @@ import { RefineryView } from './views/RefineryView';
 import { MarketView } from './views/MarketView';
 import { ToolsView } from './views/ToolsView';
 import { SettingsView } from './views/SettingsView';
+import { TelemetryView } from './views/TelemetryView';
 import { AboutView } from './views/AboutView';
 import { WikiExplorerView } from './views/WikiExplorerView';
 import { DbUpdateModal } from './components/DbUpdateModal';
@@ -54,7 +55,7 @@ import { UpdateModal } from './components/UpdateModal';
 import { WikiDossierModal } from './components/WikiDossierModal';
 import { LocationDetectedPopup } from './components/LocationDetectedPopup';
 import { GlobalTooltip } from './components/GlobalTooltip';
-import { UpdateInfoDto, WikiInfo, AutoLoadEntryDto, PluginDto } from './services/photinoBridge';
+import { UpdateInfoDto, WikiInfo, AutoLoadEntryDto, PluginDto, TelemetrySnapshotDto } from './services/photinoBridge';
 import { useI18n } from './i18n';
 import { PluginHostView } from './views/PluginHostView';
 
@@ -81,6 +82,7 @@ export const App: React.FC = () => {
   const [autoLoadCount, setAutoLoadCount] = useState<number>(0);
   const [plugins, setPlugins] = useState<PluginDto[]>([]);
   const [pluginsServerPort, setPluginsServerPort] = useState<number>(48123);
+  const [telemetrySnapshot, setTelemetrySnapshot] = useState<TelemetrySnapshotDto | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [isScanning, setIsScanning] = useState<boolean>(false);
 
@@ -275,6 +277,14 @@ export const App: React.FC = () => {
       if (res?.plugins) setPlugins(res.plugins);
     });
 
+    const unbindTelemetry = bridge.on<TelemetrySnapshotDto>('TELEMETRY_UPDATE', (snap) => {
+      if (snap) setTelemetrySnapshot(snap);
+    });
+
+    bridge.sendRequest<TelemetrySnapshotDto>('get_telemetry_snapshot')
+      .then((snap) => { if (snap) setTelemetrySnapshot(snap); })
+      .catch(() => {});
+
     return () => {
       unbindLog();
       unbindLiveLoaded();
@@ -287,6 +297,7 @@ export const App: React.FC = () => {
       unbindAutoLoad();
       unbindAutoLoadDone();
       unbindPlugins();
+      unbindTelemetry();
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('open-wiki-dossier', onOpenWikiEvent);
     };
@@ -386,6 +397,9 @@ export const App: React.FC = () => {
         <MasterHeader
           status={status}
           isGameRunning={telemetry.isGameRunning}
+          telemetryConnected={telemetrySnapshot?.isConnected ?? telemetry.telemetryConnected}
+          telemetryState={telemetrySnapshot?.connectionState ?? telemetry.telemetryState}
+          onOpenTelemetry={() => handleSelectTab('telemetry')}
           isScanning={isScanning}
           loading={loading}
           updateInfo={updateInfo}
@@ -552,6 +566,13 @@ export const App: React.FC = () => {
               initialEvents={events}
               onNavigate={handleSelectTab}
               onOpenWiki={handleOpenWiki}
+            />
+          )}
+
+          {activeTab === 'telemetry' && (
+            <TelemetryView
+              snapshot={telemetrySnapshot}
+              onNavigateSettings={() => handleSelectTab('settings', { subTab: 'telemetry' })}
             />
           )}
 

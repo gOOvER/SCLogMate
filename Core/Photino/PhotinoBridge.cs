@@ -13,6 +13,7 @@ using Photino.NET;
 using SCLogMate.Core.Ocr;
 using SCLogMate.Core.Overlays;
 using SCLogMate.Core.Plugins;
+using SCLogMate.Core.Telemetry;
 using SCLogMate.Models;
 using SCLogMate.Services;
 
@@ -209,8 +210,26 @@ public class HudTelemetryDto
     [JsonPropertyName("activeMissionGiver")] public string ActiveMissionGiver { get; set; } = "—";
     [JsonPropertyName("activeMissionReward")] public long ActiveMissionReward { get; set; }
     [JsonPropertyName("activeMissionStatus")] public string ActiveMissionStatus { get; set; } = "Bereit";
+    [JsonPropertyName("activeMissionObjective")] public string? ActiveMissionObjective { get; set; }
+    [JsonPropertyName("activeMissionProgress")] public string? ActiveMissionProgress { get; set; }
     [JsonPropertyName("sessionSpanText")] public string SessionSpanText { get; set; } = "—";
     [JsonPropertyName("selectedSession")] public string SelectedSession { get; set; } = "__live__";
+    // Official Star Citizen SDK 5.0.0 gRPC Telemetry live fields
+    [JsonPropertyName("telemetryConnected")] public bool TelemetryConnected { get; set; }
+    [JsonPropertyName("telemetryState")] public string TelemetryState { get; set; } = "Disconnected";
+    [JsonPropertyName("crimeStat")] public uint CrimeStat { get; set; }
+    [JsonPropertyName("serverFps")] public float? ServerFps { get; set; }
+    [JsonPropertyName("clientFps")] public float? ClientFps { get; set; }
+    [JsonPropertyName("qtState")] public string? QtState { get; set; }
+    [JsonPropertyName("qtEtaSeconds")] public float? QtEtaSeconds { get; set; }
+    [JsonPropertyName("shipHealth")] public float? ShipHealth { get; set; }
+    [JsonPropertyName("shipShieldLevel")] public float? ShipShieldLevel { get; set; }
+    [JsonPropertyName("shipMasterMode")] public string? ShipMasterMode { get; set; }
+    [JsonPropertyName("shipSpeed")] public float? ShipSpeed { get; set; }
+    [JsonPropertyName("shipHydrogenFuel")] public float? ShipHydrogenFuel { get; set; }
+    [JsonPropertyName("shipQuantumFuel")] public float? ShipQuantumFuel { get; set; }
+    [JsonPropertyName("actorHealth")] public float? ActorHealth { get; set; }
+    [JsonPropertyName("actorLocomotion")] public string? ActorLocomotion { get; set; }
 }
 
 public class WarehouseItemDto
@@ -945,6 +964,16 @@ public class SettingsDto
     [JsonPropertyName("autostartEnabled")] public bool AutostartEnabled { get; set; }
     [JsonPropertyName("debugMode")] public bool DebugMode { get; set; }
     [JsonPropertyName("hotasProfilerEnabled")] public bool HotasProfilerEnabled { get; set; } = true;
+
+    // Star Citizen SDK 5.0.0 Telemetry gRPC API Settings
+    [JsonPropertyName("telemetryEnabled")] public bool TelemetryEnabled { get; set; } = true;
+    [JsonPropertyName("telemetryHost")] public string TelemetryHost { get; set; } = "127.0.0.1";
+    [JsonPropertyName("telemetryPort")] public int TelemetryPort { get; set; } = 2942;
+    [JsonPropertyName("telemetryPassphraseConfigured")] public bool TelemetryPassphraseConfigured { get; set; }
+    [JsonPropertyName("telemetryPassphrase")] public string? TelemetryPassphrase { get; set; }
+    [JsonPropertyName("telemetryStreamIntervalMs")] public int TelemetryStreamIntervalMs { get; set; } = 50;
+    [JsonPropertyName("telemetryDebugInfoEnabled")] public bool TelemetryDebugInfoEnabled { get; set; } = true;
+    [JsonPropertyName("telemetryActionsEnabled")] public bool TelemetryActionsEnabled { get; set; } = false;
 }
 
 public class OcrRegionsConfigDto
@@ -1131,6 +1160,7 @@ public class PhotinoBridge
 
     private readonly OcrEngineService _ocrEngine = new();
     private readonly WalletCapture _walletCapture;
+    private readonly ScTelemetryService _telemetryService = new();
     private readonly AuroraVoiceService _auroraService = new();
     private readonly NativeScanIndicator _walletScanIndicator = new("mobiGlas aUEC Scan", 0x22D3EE);
     private readonly NativeScanIndicator _contractScanIndicator = new("Auftrag Scan", 0x38BDF8);
@@ -1176,9 +1206,28 @@ public class PhotinoBridge
         _walletCapture = new WalletCapture(
             _ocrEngine,
             () => Settings.Load().WalletRegion ?? ScreenCapture.GetDefaultWalletRegion(),
-            () => Settings.Load().AutoOcrEnabled,
+            () => Settings.Load().AutoOcrEnabled && !_telemetryService.IsConnected,
             () => Settings.Load().Balance);
         _walletCapture.BalanceCaptured += OnBalanceCaptured;
+
+        // Wire official Star Citizen SDK 5.0.0 gRPC Telemetry API
+        _telemetryService.SnapshotUpdated += snap => Broadcast("TELEMETRY_UPDATE", snap);
+        _telemetryService.HudRelevantChanged += _ => Broadcast("HUD_UPDATE", GetHudTelemetry(_selectedSession));
+        _telemetryService.UecBalanceChanged += OnTelemetryBalanceChanged;
+        _telemetryService.DiscreteGameEvent += OnTelemetryDiscreteEvent;
+
+        var telemetryPass = s.TelemetryPassphrase;
+        if (string.IsNullOrWhiteSpace(telemetryPass))
+        {
+            var cfgPass = UserCfgTelemetryHelper.ReadPassphraseFromUserCfg(_currentLogPath);
+            if (!string.IsNullOrWhiteSpace(cfgPass))
+            {
+                telemetryPass = cfgPass;
+                Settings.SaveTelemetryPassphrase(cfgPass);
+                Logger.Log("[TELEMETRY] Passphrase automatisch aus user.cfg importiert.");
+            }
+        }
+        _telemetryService.Configure(s.TelemetryEnabled, s.TelemetryHost, s.TelemetryPort, telemetryPass, reconnectNow: s.TelemetryEnabled && !string.IsNullOrWhiteSpace(telemetryPass));
 
         _screenshotWatcher = new ScreenshotLoadoutWatcher(_ocrEngine)
         {
@@ -1426,6 +1475,81 @@ public class PhotinoBridge
         Broadcast("HUD_UPDATE", GetHudTelemetry(_selectedSession));
         Broadcast("STATUS_UPDATE", GetAppStatus());
         Broadcast("finance_response", GetFinanceOverview());
+    }
+
+    private void OnTelemetryBalanceChanged(long newBalance, long delta)
+    {
+        if (newBalance < 0 || newBalance > 1_000_000_000_000L) return;
+
+        var s = Settings.Load();
+        long oldBalance = s.Balance;
+        if (oldBalance == newBalance) return;
+
+        s.Balance = newBalance;
+        s.BalanceSetAt = DateTime.UtcNow;
+        Settings.Save(s);
+
+        Logger.Log($"[TELEMETRY] Live aUEC Kontostand aktualisiert: {newBalance:N0} aUEC (Delta: {(delta >= 0 ? "+" : "")}{delta:N0} aUEC).");
+
+        if (s.AutoRecordWalletDelta && oldBalance > 0 && delta != 0 && Math.Abs(delta) >= 50 && Math.Abs(delta) <= 500_000_000)
+        {
+            var nowTs = DateTime.UtcNow;
+            var ship = !string.IsNullOrWhiteSpace(_currentShip) && _currentShip != "—" ? _currentShip : null;
+            var isSpend = delta < 0;
+            var kind = isSpend ? EventKind.TransferOut : EventKind.TransferIn;
+            var detail = isSpend
+                ? $"💳 Live-Telemetry Ausgabe ({delta:N0} aUEC)"
+                : $"💰 Live-Telemetry Einnahme (+{delta:N0} aUEC)";
+
+            // Only insert if no recent identical financial log event was recorded in the last 8 seconds
+            bool duplicateFound;
+            lock (_liveEventsLock)
+            {
+                duplicateFound = _liveEvents.Take(10).Any(e => e.Amount == delta);
+            }
+
+            if (!duplicateFound)
+            {
+                Database.InsertCustomEvent(_activeSessionName ?? "Game.log", nowTs, kind, delta, detail, ship);
+                var dto = new LogEventDto
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    Timestamp = nowTs.ToLocalTime().ToString("HH:mm:ss"),
+                    Category = "wallet",
+                    Kind = kind.ToString(),
+                    KindText = "Finanzen (API)",
+                    Icon = isSpend ? "💳" : "💰",
+                    Title = "Finanzen (Telemetry API)",
+                    Description = detail,
+                    Amount = delta,
+                    Ship = ship,
+                    RawText = $"SC Telemetry gRPC uec_balance: {oldBalance:N0} → {newBalance:N0}"
+                };
+                lock (_liveEventsLock)
+                {
+                    _liveEvents.Insert(0, dto);
+                }
+                Broadcast("LOG_EVENT", dto);
+            }
+        }
+
+        Broadcast("HUD_UPDATE", GetHudTelemetry(_selectedSession));
+        Broadcast("STATUS_UPDATE", GetAppStatus());
+        Broadcast("finance_response", GetFinanceOverview());
+    }
+
+    private void OnTelemetryDiscreteEvent(string eventType)
+    {
+        Logger.Log($"[TELEMETRY] Diskretes Spielereignis: {eventType}");
+        var s = Settings.Load();
+        if (eventType == "ActorDead" && s.ToastEnabled)
+        {
+            _toastOverlay.ShowToast("💀", "PILOT GESTORBEN", "Telemetry API Ereignis", "Wiederbelebung ausstehend", 0x004444EFu);
+        }
+        else if (eventType == "ActorDowned" && s.ToastEnabled)
+        {
+            _toastOverlay.ShowToast("🩸", "PILOT KAMPFUNFÄHIG", "Telemetry API Ereignis", "Medizinische Hilfe erforderlich", 0x000BB5F5u);
+        }
     }
 
     public void Initialize(PhotinoWindow window)
@@ -3388,6 +3512,130 @@ public class PhotinoBridge
                     Broadcast("STATUS_UPDATE", GetAppStatus());
                     break;
 
+                case "get_telemetry_snapshot":
+                    SendResponse(req.Id, "telemetry_snapshot_response", _telemetryService.GetLatestSnapshot());
+                    break;
+
+                case "telemetry_connect":
+                {
+                    var ts = Settings.Load();
+                    if (req.Payload.HasValue)
+                    {
+                        if (req.Payload.Value.TryGetProperty("host", out var hProp) && !string.IsNullOrWhiteSpace(hProp.GetString()))
+                            ts.TelemetryHost = hProp.GetString()!.Trim();
+                        if (req.Payload.Value.TryGetProperty("port", out var pProp) && pProp.TryGetInt32(out var pVal) && pVal is > 0 and <= 65535)
+                            ts.TelemetryPort = pVal;
+                        if (req.Payload.Value.TryGetProperty("passphrase", out var passProp))
+                        {
+                            var passVal = passProp.GetString();
+                            if (!string.IsNullOrWhiteSpace(passVal))
+                            {
+                                ts.TelemetryPassphrase = passVal.Trim();
+                                Settings.SaveTelemetryPassphrase(ts.TelemetryPassphrase);
+                            }
+                        }
+                        if (req.Payload.Value.TryGetProperty("enabled", out var enProp))
+                            ts.TelemetryEnabled = enProp.GetBoolean();
+                        else
+                            ts.TelemetryEnabled = true;
+                    }
+                    else
+                    {
+                        ts.TelemetryEnabled = true;
+                    }
+                    Settings.Save(ts);
+                    _telemetryService.Configure(ts.TelemetryEnabled, ts.TelemetryHost, ts.TelemetryPort, ts.TelemetryPassphrase, reconnectNow: true);
+                    SendResponse(req.Id, "telemetry_connect_response", _telemetryService.GetLatestSnapshot());
+                    break;
+                }
+
+                case "telemetry_disconnect":
+                {
+                    _telemetryService.Stop();
+                    SendResponse(req.Id, "telemetry_disconnect_response", _telemetryService.GetLatestSnapshot());
+                    break;
+                }
+
+                case "telemetry_list_actions":
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        var (ok, actions, err) = await _telemetryService.ListTriggerableActionsAsync();
+                        SendResponse(req.Id, "telemetry_list_actions_response", new { success = ok, actions, error = err });
+                    });
+                    break;
+                }
+
+                case "telemetry_trigger_action":
+                {
+                    string actName = "";
+                    uint? holdMs = null;
+                    if (req.Payload.HasValue)
+                    {
+                        if (req.Payload.Value.TryGetProperty("actionName", out var aProp))
+                            actName = aProp.GetString() ?? "";
+                        if (req.Payload.Value.TryGetProperty("holdMs", out var hmProp) && hmProp.ValueKind == JsonValueKind.Number && hmProp.TryGetUInt32(out var hmVal) && hmVal > 0)
+                            holdMs = hmVal;
+                    }
+                    _ = Task.Run(async () =>
+                    {
+                        var res = await _telemetryService.TriggerGameActionAsync(actName, holdMs);
+                        SendResponse(req.Id, "telemetry_trigger_action_response", res);
+                    });
+                    break;
+                }
+
+                case "telemetry_import_user_cfg":
+                {
+                    var imported = UserCfgTelemetryHelper.ReadPassphraseFromUserCfg(_currentLogPath);
+                    if (!string.IsNullOrWhiteSpace(imported))
+                    {
+                        var ts = Settings.Load();
+                        ts.TelemetryPassphrase = imported;
+                        Settings.SaveTelemetryPassphrase(imported);
+                        Settings.Save(ts);
+                        if (ts.TelemetryEnabled)
+                            _telemetryService.Configure(true, ts.TelemetryHost, ts.TelemetryPort, imported, reconnectNow: true);
+                        SendResponse(req.Id, "telemetry_import_user_cfg_response", new { success = true, message = "Passphrase erfolgreich aus user.cfg importiert und verschlüsselt gespeichert." });
+                    }
+                    else
+                    {
+                        SendResponse(req.Id, "telemetry_import_user_cfg_response", new { success = false, message = "Keine server.game.telemetry.passphrase in der user.cfg gefunden." });
+                    }
+                    break;
+                }
+
+                case "telemetry_apply_user_cfg":
+                {
+                    var ts = Settings.Load();
+                    string? customPass = ts.TelemetryPassphrase;
+                    if (req.Payload.HasValue)
+                    {
+                        if (req.Payload.Value.TryGetProperty("passphrase", out var pp) && !string.IsNullOrWhiteSpace(pp.GetString()))
+                        {
+                            customPass = pp.GetString()!.Trim();
+                            ts.TelemetryPassphrase = customPass;
+                            Settings.SaveTelemetryPassphrase(customPass);
+                        }
+                        if (req.Payload.Value.TryGetProperty("streamIntervalMs", out var si) && si.TryGetInt32(out var siVal))
+                            ts.TelemetryStreamIntervalMs = Math.Clamp(siVal, 20, 1000);
+                        if (req.Payload.Value.TryGetProperty("debugInfoEnabled", out var dbg))
+                            ts.TelemetryDebugInfoEnabled = dbg.GetBoolean();
+                        if (req.Payload.Value.TryGetProperty("actionsEnabled", out var act))
+                            ts.TelemetryActionsEnabled = act.GetBoolean();
+                        Settings.Save(ts);
+                    }
+                    var cfgRes = UserCfgTelemetryHelper.ApplyTelemetrySettingsToUserCfg(
+                        _currentLogPath,
+                        enabled: true,
+                        passphrase: customPass,
+                        streamIntervalMs: ts.TelemetryStreamIntervalMs,
+                        debugDisplayInfo: ts.TelemetryDebugInfoEnabled,
+                        triggerActionsEnabled: ts.TelemetryActionsEnabled);
+                    SendResponse(req.Id, "telemetry_apply_user_cfg_response", new { success = cfgRes.success, message = cfgRes.message, path = cfgRes.path });
+                    break;
+                }
+
                 case "set_language":
                     if (req.Payload.HasValue)
                     {
@@ -4863,6 +5111,130 @@ public class PhotinoBridge
             }
         }
 
+        // ── Live Star Citizen SDK 5.0.0 gRPC Telemetry API Override (for __live__ session) ──
+        var telSnap = _telemetryService.GetLatestSnapshot();
+        bool telemetryConnected = telSnap.IsConnected;
+        string telemetryState = telSnap.ConnectionState;
+        uint crimeStat = 0;
+        float? serverFps = null;
+        float? clientFps = null;
+        string? qtState = null;
+        float? qtEtaSeconds = null;
+        float? shipHealth = null;
+        float? shipShieldLevel = null;
+        string? shipMasterMode = null;
+        float? shipSpeed = null;
+        float? shipHydrogenFuel = null;
+        float? shipQuantumFuel = null;
+        float? actorHealth = null;
+        string? actorLocomotion = null;
+        string? activeMissionObjective = null;
+        string? activeMissionProgress = null;
+
+        if (targetSession == "__live__" && telemetryConnected)
+        {
+            isGameRunning = true;
+
+            if (telSnap.Debug != null)
+            {
+                clientFps = telSnap.Debug.Fps;
+                serverFps = telSnap.Debug.ServerFps;
+                if (telSnap.Debug.PingMs.HasValue)
+                    ping = (int)Math.Round(telSnap.Debug.PingMs.Value);
+                if (!string.IsNullOrWhiteSpace(telSnap.Debug.ShardName))
+                {
+                    shard = telSnap.Debug.ShardName;
+                    var m = Regex.Match(shard, @"(?:_|\b)(\d+)$");
+                    shardNumber = m.Success ? $"Shard #{m.Groups[1].Value}" : shard;
+                }
+                else if (!string.IsNullOrWhiteSpace(telSnap.Debug.ShardId))
+                {
+                    shard = telSnap.Debug.ShardId;
+                }
+            }
+
+            if (telSnap.Actor != null)
+            {
+                if (!string.IsNullOrWhiteSpace(telSnap.Actor.PlayerName))
+                    pilot = telSnap.Actor.PlayerName;
+                if (telSnap.Actor.UecBalance > 0)
+                    balance = telSnap.Actor.UecBalance;
+
+                crimeStat = telSnap.Actor.CrimeStat;
+                actorLocomotion = telSnap.Actor.Locomotion;
+                if (telSnap.Actor.Vitals?.Health != null)
+                    actorHealth = telSnap.Actor.Vitals.Health.Ratio;
+
+                if (telSnap.Actor.LocationHierarchy.Count > 0)
+                {
+                    locSys = telSnap.Actor.LocationHierarchy[0].DisplayName;
+                    locName = telSnap.Actor.LocationHierarchy[^1].DisplayName;
+                    locId = telSnap.Actor.LocationHierarchy[^1].Id;
+                    locBody = telSnap.Actor.LocationHierarchy.Count >= 2
+                        ? telSnap.Actor.LocationHierarchy[^2].DisplayName
+                        : locSys;
+                    locConfidence = "TelemetryAPI";
+                }
+                isArmistice = telSnap.Actor.ArmisticeZone;
+                if (telSnap.Actor.Jurisdiction != null && !string.IsNullOrWhiteSpace(telSnap.Actor.Jurisdiction.DisplayName))
+                    jurisdiction = telSnap.Actor.Jurisdiction.DisplayName;
+
+                if (telSnap.Actor.TrackedContract != null && !string.IsNullOrWhiteSpace(telSnap.Actor.TrackedContract.Title))
+                {
+                    missionTitle = telSnap.Actor.TrackedContract.Title;
+                    missionGiver = !string.IsNullOrWhiteSpace(telSnap.Actor.TrackedContract.GiverName)
+                        ? telSnap.Actor.TrackedContract.GiverName
+                        : missionGiver;
+                    activeMissionObjective = telSnap.Actor.TrackedContract.CurrentObjective;
+                    if (telSnap.Actor.TrackedContract.ObjectivesTotal > 0)
+                    {
+                        activeMissionProgress = $"{telSnap.Actor.TrackedContract.ObjectivesCompleted}/{telSnap.Actor.TrackedContract.ObjectivesTotal}";
+                        missionStatus = $"Aktiv ({activeMissionProgress})";
+                    }
+                    else
+                    {
+                        missionStatus = "Verfolgt (API)";
+                    }
+                }
+            }
+
+            if (telSnap.Vehicle != null)
+            {
+                if (!string.IsNullOrWhiteSpace(telSnap.Vehicle.Name))
+                {
+                    shipName = telSnap.Vehicle.Name;
+                    _currentShip = shipName;
+                }
+                shipHealth = telSnap.Vehicle.Health;
+                shipShieldLevel = telSnap.Vehicle.ShieldLevel;
+                shipMasterMode = telSnap.Vehicle.MasterMode;
+                shipSpeed = telSnap.Vehicle.Instruments?.Speed;
+                shipHydrogenFuel = telSnap.Vehicle.Instruments?.HydrogenFuel;
+                shipQuantumFuel = telSnap.Vehicle.Instruments?.QuantumFuel;
+
+                if (telSnap.Vehicle.QuantumTravel != null)
+                {
+                    qtState = telSnap.Vehicle.QuantumTravel.State;
+                    qtEtaSeconds = telSnap.Vehicle.QuantumTravel.EtaSeconds;
+                    if (qtState == "Im Sprung" || qtState == "Kalibrierung")
+                    {
+                        isTravelling = true;
+                        travellingToName = telSnap.Vehicle.QuantumTravel.DestinationName;
+                        travellingToId = telSnap.Vehicle.QuantumTravel.DestinationId;
+                    }
+                    else
+                    {
+                        isTravelling = false;
+                    }
+                }
+
+                var modeTag = !string.IsNullOrWhiteSpace(shipMasterMode) ? shipMasterMode : "LIVE";
+                var spdTag = shipSpeed.HasValue ? $"{Math.Round(shipSpeed.Value)} m/s" : "0 m/s";
+                var stateTag = telSnap.Vehicle.IsLanded ? "Gelandet" : (isTravelling ? "Quantum" : "Im Flug");
+                flightInfo = $"{stateTag} · {modeTag} · {spdTag}";
+            }
+        }
+
         return new HudTelemetryDto
         {
             IsGameRunning = isGameRunning,
@@ -4907,8 +5279,25 @@ public class PhotinoBridge
             ActiveMissionGiver = missionGiver,
             ActiveMissionReward = missionReward,
             ActiveMissionStatus = missionStatus,
+            ActiveMissionObjective = activeMissionObjective,
+            ActiveMissionProgress = activeMissionProgress,
             SessionSpanText = spanText,
-            SelectedSession = targetSession
+            SelectedSession = targetSession,
+            TelemetryConnected = telemetryConnected,
+            TelemetryState = telemetryState,
+            CrimeStat = crimeStat,
+            ServerFps = serverFps,
+            ClientFps = clientFps,
+            QtState = qtState,
+            QtEtaSeconds = qtEtaSeconds,
+            ShipHealth = shipHealth,
+            ShipShieldLevel = shipShieldLevel,
+            ShipMasterMode = shipMasterMode,
+            ShipSpeed = shipSpeed,
+            ShipHydrogenFuel = shipHydrogenFuel,
+            ShipQuantumFuel = shipQuantumFuel,
+            ActorHealth = actorHealth,
+            ActorLocomotion = actorLocomotion
         };
     }
 
@@ -7389,6 +7778,13 @@ public class PhotinoBridge
             AutostartEnabled = s.AutostartEnabled,
             DebugMode = s.DebugMode,
             HotasProfilerEnabled = s.HotasProfilerEnabled,
+            TelemetryEnabled = s.TelemetryEnabled,
+            TelemetryHost = s.TelemetryHost,
+            TelemetryPort = s.TelemetryPort,
+            TelemetryPassphraseConfigured = !string.IsNullOrWhiteSpace(s.TelemetryPassphrase),
+            TelemetryStreamIntervalMs = s.TelemetryStreamIntervalMs,
+            TelemetryDebugInfoEnabled = s.TelemetryDebugInfoEnabled,
+            TelemetryActionsEnabled = s.TelemetryActionsEnabled,
         };
     }
 
@@ -7466,7 +7862,20 @@ public class PhotinoBridge
         s.AutostartEnabled = dto.AutostartEnabled;
         s.DebugMode = dto.DebugMode;
 
+        s.TelemetryEnabled = dto.TelemetryEnabled;
+        s.TelemetryHost = string.IsNullOrWhiteSpace(dto.TelemetryHost) ? "127.0.0.1" : dto.TelemetryHost.Trim();
+        s.TelemetryPort = dto.TelemetryPort is > 0 and <= 65535 ? dto.TelemetryPort : 2942;
+        s.TelemetryStreamIntervalMs = Math.Clamp(dto.TelemetryStreamIntervalMs, 20, 1000);
+        s.TelemetryDebugInfoEnabled = dto.TelemetryDebugInfoEnabled;
+        s.TelemetryActionsEnabled = dto.TelemetryActionsEnabled;
+        if (!string.IsNullOrWhiteSpace(dto.TelemetryPassphrase))
+        {
+            s.TelemetryPassphrase = dto.TelemetryPassphrase.Trim();
+            Settings.SaveTelemetryPassphrase(s.TelemetryPassphrase);
+        }
+
         Settings.Save(s);
+        _telemetryService.Configure(s.TelemetryEnabled, s.TelemetryHost, s.TelemetryPort, s.TelemetryPassphrase, reconnectNow: false);
 
         if (!string.IsNullOrEmpty(dto.AppLanguage))
         {

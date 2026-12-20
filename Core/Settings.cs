@@ -243,6 +243,29 @@ public class AppSettings
     /// <summary>HOTAS &amp; Joystick Profiler &amp; Gerätezuordnung aktivieren.</summary>
     public bool HotasProfilerEnabled { get; set; } = true;
 
+    // ── Star Citizen SDK 5.0.0 Official Telemetry gRPC API ──
+    /// <summary>Aktiviert den offiziellen Star Citizen gRPC Telemetry API Client (localhost:2942).</summary>
+    public bool TelemetryEnabled { get; set; } = true;
+
+    /// <summary>Host-Adresse des Star Citizen gRPC Telemetry Servers (Standard: 127.0.0.1).</summary>
+    public string TelemetryHost { get; set; } = "127.0.0.1";
+
+    /// <summary>Port des Star Citizen gRPC Telemetry Servers (Standard: 2942).</summary>
+    public int TelemetryPort { get; set; } = 2942;
+
+    /// <summary>DPAPI-geschützte Telemetry-Passphrase (wird nicht im Klartext in settings.json gespeichert).</summary>
+    [JsonIgnore]
+    public string? TelemetryPassphrase { get; set; }
+
+    /// <summary>Stream-Intervall für user.cfg Auto-Konfiguration in ms (Standard: 50 ms = 20 Hz).</summary>
+    public int TelemetryStreamIntervalMs { get; set; } = 50;
+
+    /// <summary>Debug-Statistiken (FPS, VRAM, Ping, Server-FPS, Shard) in user.cfg aktivieren.</summary>
+    public bool TelemetryDebugInfoEnabled { get; set; } = true;
+
+    /// <summary>Game Actions (TriggerGameAction) in user.cfg aktivieren.</summary>
+    public bool TelemetryActionsEnabled { get; set; } = false;
+
     /// <summary>
     /// Aktiviert den Entwickler- &amp; Debug-Modus.
     /// In lokalen Debug-Builds standardmäßig true, in Release-Builds standardmäßig false.
@@ -261,6 +284,7 @@ public class AppSettings
 public static class Settings
 {
     private static readonly byte[] UexApiKeyEntropy = Encoding.UTF8.GetBytes("SCLogMate/UEX API key/v1");
+    private static readonly byte[] TelemetryPassphraseEntropy = Encoding.UTF8.GetBytes("SCLogMate/SC Telemetry Passphrase/v1");
     private static readonly string NewDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SCLogMate");
     private static readonly string LegacyDir = Path.Combine(
@@ -292,6 +316,7 @@ public static class Settings
 
     public static string FilePath => Path.Combine(Dir, "settings.json");
     private static string UexApiKeyPath => Path.Combine(Dir, "uex-api-key.dat");
+    private static string TelemetryPassphrasePath => Path.Combine(Dir, "telemetry-passphrase.dat");
 
     public static AppSettings Load()
     {
@@ -310,11 +335,13 @@ public static class Settings
                     SaveUexApiKey(settings.UexApiKey);
                     Save(settings);
                 }
+                settings.TelemetryPassphrase = LoadTelemetryPassphrase();
                 return settings;
             }
         }
         catch { /* defekte Datei ignorieren */ }
-        return new AppSettings();
+        var fresh = new AppSettings { TelemetryPassphrase = LoadTelemetryPassphrase() };
+        return fresh;
     }
 
     private static readonly System.Threading.Lock _saveLock = new();
@@ -376,6 +403,44 @@ public static class Settings
         catch (Exception ex)
         {
             Logger.Error("UEX API-Key laden", ex);
+            return null;
+        }
+    }
+
+    public static void SaveTelemetryPassphrase(string? passphrase)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(passphrase))
+            {
+                if (File.Exists(TelemetryPassphrasePath)) File.Delete(TelemetryPassphrasePath);
+                return;
+            }
+
+            Directory.CreateDirectory(Dir);
+            var protectedBytes = ProtectedData.Protect(
+                Encoding.UTF8.GetBytes(passphrase.Trim()),
+                TelemetryPassphraseEntropy,
+                DataProtectionScope.CurrentUser);
+            File.WriteAllBytes(TelemetryPassphrasePath, protectedBytes);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Telemetry Passphrase speichern", ex);
+        }
+    }
+
+    public static string? LoadTelemetryPassphrase()
+    {
+        try
+        {
+            if (!File.Exists(TelemetryPassphrasePath)) return null;
+            var protectedBytes = File.ReadAllBytes(TelemetryPassphrasePath);
+            return Encoding.UTF8.GetString(ProtectedData.Unprotect(protectedBytes, TelemetryPassphraseEntropy, DataProtectionScope.CurrentUser));
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Telemetry Passphrase laden", ex);
             return null;
         }
     }
