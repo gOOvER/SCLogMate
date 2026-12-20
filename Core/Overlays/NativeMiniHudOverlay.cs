@@ -351,31 +351,41 @@ public sealed class NativeMiniHudOverlay : IDisposable
             string reg = !string.IsNullOrWhiteSpace(dto.ServerRegionCode) && dto.ServerRegionCode != "—"
                 ? dto.ServerRegionCode
                 : "LIVE";
-            _serverText = $"{reg} · {shardNum}";
+            string apiTag = dto.TelemetryConnected ? "API · " : "";
+            string csTag = dto.CrimeStat > 0 ? $" · CS{dto.CrimeStat}" : "";
+            _serverText = $"{apiTag}{reg} · {shardNum}{csTag}";
 
             if (dto.ServerPingMs.HasValue && dto.ServerPingMs.Value > 0)
             {
                 int ping = dto.ServerPingMs.Value;
-                _pingText = $"{ping} ms";
+                string sfps = dto.ServerFps.HasValue ? $" · {dto.ServerFps.Value:F0} SFPS" : "";
+                _pingText = $"{ping} ms{sfps}";
                 _pingColor = ping < 60 ? 0x0080DE4Au : (ping < 120 ? 0x000BB5F5u : 0x007171F8u);
+            }
+            else if (dto.ServerFps.HasValue)
+            {
+                _pingText = $"{dto.ServerFps.Value:F0} SFPS";
+                _pingColor = 0x0080DE4Au;
             }
             else
             {
-                _pingText = "LIVE";
+                _pingText = dto.TelemetryConnected ? "API LIVE" : "LIVE";
                 _pingColor = 0x0080DE4Au;
             }
 
             string body = !string.IsNullOrWhiteSpace(dto.LocationBody) && dto.LocationBody != "—"
                 ? $" · {dto.LocationBody}"
                 : "";
-            _locationText = $"{dto.LocationName}{body}";
+            string modeTag = !string.IsNullOrWhiteSpace(dto.ShipMasterMode) ? $" [{dto.ShipMasterMode}]" : "";
+            _locationText = $"{dto.LocationName}{body}{modeTag}";
             _systemBadge = string.IsNullOrWhiteSpace(dto.LocationSystem) ? "STANTON" : dto.LocationSystem.ToUpperInvariant();
             _isArmistice = dto.IsArmistice;
 
             if (!string.IsNullOrWhiteSpace(dto.ActiveMissionTitle) && dto.ActiveMissionTitle != "Kein aktiver Auftrag")
             {
+                string prog = !string.IsNullOrWhiteSpace(dto.ActiveMissionProgress) ? $" [{dto.ActiveMissionProgress}]" : "";
                 string reward = dto.ActiveMissionReward > 0 ? $" ({dto.ActiveMissionReward:N0} aUEC)" : "";
-                _missionText = $"{dto.ActiveMissionTitle}{reward}";
+                _missionText = $"{dto.ActiveMissionTitle}{prog}{reward}";
             }
             else
             {

@@ -123,7 +123,6 @@ export const App: React.FC = () => {
     sessionIncome: 0,
     sessionSpend: 0,
     sessionNet: 0,
-    autoOcrEnabled: true,
     activeMissionTitle: 'Kein aktiver Auftrag',
     activeMissionGiver: '—',
     activeMissionReward: 0,
@@ -359,22 +358,6 @@ export const App: React.FC = () => {
   };
 
 
-  const handleTriggerOcr = async () => {
-    try {
-      await bridge.sendRequest('trigger_ocr');
-    } catch (err) {
-      console.error('Failed to trigger OCR:', err);
-    }
-  };
-
-  const handleToggleAutoOcr = async () => {
-    try {
-      await bridge.sendRequest('toggle_auto_ocr');
-    } catch (err) {
-      console.error('Failed to toggle auto OCR:', err);
-    }
-  };
-
   return (
     <div className="flex h-screen w-screen sc-grid bg-[#030712] text-slate-100 font-sans overflow-hidden">
       {/* 16-Tab Navigation Sidebar */}
@@ -454,8 +437,6 @@ export const App: React.FC = () => {
           <HudBar
             telemetry={telemetry}
             onNavigate={handleSelectTab}
-            onTriggerOcr={handleTriggerOcr}
-            onToggleAutoOcr={handleToggleAutoOcr}
             onOpenWiki={handleOpenWiki}
           />
         )}

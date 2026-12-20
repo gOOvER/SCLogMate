@@ -80,11 +80,13 @@ export const PluginHostView: React.FC<PluginHostViewProps> = ({ plugin, serverPo
     };
 
     const unbindHud = bridge.on('HUD_UPDATE', (telemetry) => forwardEventToIframe('telemetry_update', telemetry));
+    const unbindLiveTel = bridge.on('TELEMETRY_UPDATE', (snap) => forwardEventToIframe('live_telemetry_update', snap));
     const unbindLog = bridge.on('LOG_EVENT', (logEntry) => forwardEventToIframe('log_event', logEntry));
     const unbindCustom = bridge.on(`PLUGIN_EVENT:${plugin.id}`, (customPayload) => forwardEventToIframe('plugin_custom_event', customPayload));
 
     return () => {
       unbindHud();
+      unbindLiveTel();
       unbindLog();
       unbindCustom();
     };

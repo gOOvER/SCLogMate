@@ -146,10 +146,19 @@ public sealed class TelemetryFlightSettingsDto
     [JsonPropertyName("gravityComp")] public TelemetryAvailabilityDto? GravityComp { get; set; }
     [JsonPropertyName("gSafe")] public TelemetryAvailabilityDto? GSafe { get; set; }
     [JsonPropertyName("cruiseMode")] public TelemetryAvailabilityDto? CruiseMode { get; set; }
+    [JsonPropertyName("spacebrakeEnablesBoost")] public bool SpacebrakeEnablesBoost { get; set; }
     [JsonPropertyName("speedLimiter")] public TelemetryAvailabilityDto? SpeedLimiter { get; set; }
     [JsonPropertyName("proximityAssist")] public TelemetryAvailabilityDto? ProximityAssist { get; set; }
+    [JsonPropertyName("proximityAssistLanding")] public TelemetryAvailabilityDto? ProximityAssistLanding { get; set; }
     [JsonPropertyName("stability")] public TelemetryAvailabilityDto? Stability { get; set; }
     [JsonPropertyName("ifcsCore")] public TelemetryAvailabilityDto? IfcsCore { get; set; }
+    [JsonPropertyName("advancedHudScm")] public bool AdvancedHudScm { get; set; }
+    [JsonPropertyName("advancedHudNav")] public bool AdvancedHudNav { get; set; }
+    [JsonPropertyName("advancedHudLabels")] public bool AdvancedHudLabels { get; set; }
+    [JsonPropertyName("coursePrediction")] public bool CoursePrediction { get; set; }
+    [JsonPropertyName("windComp")] public TelemetryAvailabilityDto? WindComp { get; set; }
+    [JsonPropertyName("gSafeDisabledByBoost")] public bool GSafeDisabledByBoost { get; set; }
+    [JsonPropertyName("commandBehaviour")] public TelemetryAvailabilityDto? CommandBehaviour { get; set; }
     [JsonPropertyName("nightVision")] public bool NightVision { get; set; }
 }
 
@@ -196,11 +205,37 @@ public sealed class TelemetryWeaponsDto
 {
     [JsonPropertyName("presetIndex")] public uint PresetIndex { get; set; }
     [JsonPropertyName("presetName")] public string PresetName { get; set; } = "";
+    [JsonPropertyName("fallbackConvergenceDistance")] public bool FallbackConvergenceDistance { get; set; }
+    [JsonPropertyName("magnifiedUi")] public bool MagnifiedUi { get; set; }
+    [JsonPropertyName("precisionLines")] public bool PrecisionLines { get; set; }
     [JsonPropertyName("gimbalsLocked")] public bool GimbalsLocked { get; set; }
     [JsonPropertyName("staggeredFire")] public bool StaggeredFire { get; set; }
     [JsonPropertyName("useLagPips")] public bool UseLagPips { get; set; }
+    [JsonPropertyName("useSinglePips")] public bool UseSinglePips { get; set; }
+    [JsonPropertyName("useFadingPips")] public bool UseFadingPips { get; set; }
     [JsonPropertyName("weapons")] public List<TelemetryWeaponDto> Weapons { get; set; } = new();
     [JsonPropertyName("countermeasures")] public List<TelemetryCountermeasureDto> Countermeasures { get; set; } = new();
+}
+
+public sealed class TelemetryAxisFeedbackDto
+{
+    [JsonPropertyName("resistance")] public float Resistance { get; set; }
+    [JsonPropertyName("damping")] public float Damping { get; set; }
+}
+
+public sealed class TelemetryFeedbackAxesDto
+{
+    [JsonPropertyName("x")] public TelemetryAxisFeedbackDto? X { get; set; }
+    [JsonPropertyName("y")] public TelemetryAxisFeedbackDto? Y { get; set; }
+    [JsonPropertyName("z")] public TelemetryAxisFeedbackDto? Z { get; set; }
+}
+
+public sealed class TelemetryForceFeedbackDto
+{
+    [JsonPropertyName("angular")] public TelemetryFeedbackAxesDto? Angular { get; set; }
+    [JsonPropertyName("linear")] public TelemetryFeedbackAxesDto? Linear { get; set; }
+    [JsonPropertyName("gunfire")] public float Gunfire { get; set; }
+    [JsonPropertyName("stickShaker")] public float StickShaker { get; set; }
 }
 
 public sealed class TelemetryDebugDto
@@ -243,6 +278,7 @@ public sealed class TelemetrySnapshotDto
     [JsonPropertyName("vehicle")] public TelemetryVehicleDto? Vehicle { get; set; }
     [JsonPropertyName("weapons")] public TelemetryWeaponsDto? Weapons { get; set; }
     [JsonPropertyName("turretLightAmplification")] public bool? TurretLightAmplification { get; set; }
+    [JsonPropertyName("forceFeedback")] public TelemetryForceFeedbackDto? ForceFeedback { get; set; }
     [JsonPropertyName("recentEvents")] public List<string> RecentEvents { get; set; } = new();
 }
 

@@ -315,6 +315,18 @@ public sealed class PluginHttpServer : IDisposable
       return this.call('get_telemetry');
     },
 
+    getLiveTelemetry: function() {
+      return this.call('get_live_telemetry');
+    },
+
+    listGameActions: function() {
+      return this.call('telemetry_list_actions');
+    },
+
+    triggerGameAction: function(actionName, holdMs) {
+      return this.call('telemetry_trigger_action', { actionName: actionName, holdMs: holdMs });
+    },
+
     getSessions: function() {
       return this.call('get_sessions');
     },

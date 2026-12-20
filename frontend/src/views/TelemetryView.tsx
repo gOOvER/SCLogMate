@@ -425,33 +425,60 @@ server.game.telemetry.trigger.actions.enabled = 1`}
                   </div>
                 </div>
 
+                {actor.locationHierarchy.length > 0 && (
+                  <div className="text-[11px] font-mono text-cyan-200/90 bg-[#030814] px-2.5 py-1.5 rounded border border-slate-800/80 truncate" title={actor.locationHierarchy.map(l => `${l.displayName} (${l.id})`).join(' › ')}>
+                    {actor.locationHierarchy.map((l) => l.displayName).join(' › ')}
+                    {actor.jurisdiction?.displayName ? ` · ${actor.jurisdiction.displayName}` : ''}
+                    {actor.armisticeZone ? ' · 🛡 Armistice' : ' · ⚔ Waffen frei'}
+                  </div>
+                )}
+
+                {(actor.seatName || (actor.crewRole && actor.crewRole !== '—')) && (
+                  <div className="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                    {actor.crewRole && actor.crewRole !== '—' && (
+                      <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200">
+                        Rolle: {actor.crewRole}
+                      </span>
+                    )}
+                    {actor.seatName && (
+                      <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300 truncate max-w-full">
+                        Sitz: {actor.seatName}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 {actor.vitals && (
                   <div className="space-y-2.5">
                     <GaugeBar label="Gesundheit" value={actor.vitals.health?.ratio} color="bg-emerald-400" />
                     <GaugeBar label="Sauerstoff (O₂)" value={actor.vitals.oxygen?.ratio} color="bg-cyan-400" />
                     <GaugeBar label="Ernährung" value={actor.vitals.hunger?.ratio} color="bg-amber-400" />
                     <GaugeBar label="Hydration" value={actor.vitals.thirst?.ratio} color="bg-sky-400" />
-                    <div className="grid grid-cols-3 gap-2 pt-1 text-[11px] font-mono">
-                      <div className="bg-[#030814] p-2 rounded border border-slate-800/70 text-center">
+                    <div className="grid grid-cols-4 gap-1.5 pt-1 text-[10px] font-mono">
+                      <div className="bg-[#030814] p-1.5 rounded border border-slate-800/70 text-center">
                         <div className="text-slate-500 text-[9px]">PULS</div>
-                        <div className="text-rose-300 font-bold">{Math.round(actor.vitals.heartRate)} bpm</div>
+                        <div className="text-rose-300 font-bold">{Math.round(actor.vitals.heartRate)}</div>
                       </div>
-                      <div className="bg-[#030814] p-2 rounded border border-slate-800/70 text-center">
-                        <div className="text-slate-500 text-[9px]">KÖRPERTEMP</div>
+                      <div className="bg-[#030814] p-1.5 rounded border border-slate-800/70 text-center">
+                        <div className="text-slate-500 text-[9px]">TEMP</div>
                         <div className="text-cyan-200 font-bold">
-                          {(actor.vitals.bodyTemperature?.current ?? 37).toFixed(1)} °C
+                          {(actor.vitals.bodyTemperature?.current ?? 37).toFixed(1)}°
                         </div>
                       </div>
-                      <div className="bg-[#030814] p-2 rounded border border-slate-800/70 text-center">
-                        <div className="text-slate-500 text-[9px]">GRAVITATION</div>
-                        <div className="text-slate-200 font-bold">{actor.vitals.gravity.toFixed(2)} G</div>
+                      <div className="bg-[#030814] p-1.5 rounded border border-slate-800/70 text-center">
+                        <div className="text-slate-500 text-[9px]">GRAV</div>
+                        <div className="text-slate-200 font-bold">{actor.vitals.gravity.toFixed(2)}G</div>
+                      </div>
+                      <div className="bg-[#030814] p-1.5 rounded border border-slate-800/70 text-center">
+                        <div className="text-slate-500 text-[9px]">DRUCK</div>
+                        <div className="text-slate-200 font-bold">{actor.vitals.pressure.toFixed(2)}atm</div>
                       </div>
                     </div>
                   </div>
                 )}
 
                 {actor.environment && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono">
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] font-mono">
                     <span className="flex items-center gap-1 px-2 py-1 rounded bg-[#030814] border border-slate-800 text-slate-300">
                       <Thermometer className="w-3 h-3 text-amber-400" />
                       {actor.environment.externalTemperature.toFixed(1)} °C
@@ -460,6 +487,14 @@ server.game.telemetry.trigger.actions.enabled = 1`}
                       <Wind className="w-3 h-3 text-cyan-400" />
                       {actor.environment.breathableAtmosphere ? 'Atembar' : 'Anzug nötig'}
                     </span>
+                    <span className="px-2 py-1 rounded bg-[#030814] border border-slate-800 text-slate-300">
+                      ☢ {actor.environment.ambientRadiationRate.toFixed(2)}
+                    </span>
+                    {(actor.vitals?.intoxicationLevel ?? 0) > 0 && (
+                      <span className="px-2 py-1 rounded bg-purple-950/60 border border-purple-500/50 text-purple-300 font-bold">
+                        BDL {actor.vitals?.intoxicationLevel}
+                      </span>
+                    )}
                     <span
                       className={`flex items-center gap-1 px-2 py-1 rounded border ${
                         actor.crimeStat > 0
@@ -539,20 +574,130 @@ server.game.telemetry.trigger.actions.enabled = 1`}
                 </div>
 
                 {vehicle.instruments && (
-                  <div className="grid grid-cols-3 gap-2 text-[11px] font-mono">
-                    <div className="bg-[#030814] p-2 rounded border border-slate-800/80 text-center">
+                  <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono">
+                    <div className="bg-[#030814] p-1.5 rounded border border-slate-800/80 text-center">
                       <div className="text-[9px] text-slate-500">SPEED</div>
                       <div className="text-cyan-300 font-bold">{Math.round(vehicle.instruments.speed)} m/s</div>
                     </div>
-                    <div className="bg-[#030814] p-2 rounded border border-slate-800/80 text-center">
+                    <div className="bg-[#030814] p-1.5 rounded border border-slate-800/80 text-center">
                       <div className="text-[9px] text-slate-500">KURS</div>
                       <div className="text-slate-100 font-bold">{Math.round(vehicle.instruments.heading)}°</div>
                     </div>
-                    <div className="bg-[#030814] p-2 rounded border border-slate-800/80 text-center">
-                      <div className="text-[9px] text-slate-500">G-KRAFT</div>
+                    <div className="bg-[#030814] p-1.5 rounded border border-slate-800/80 text-center">
+                      <div className="text-[9px] text-slate-500">G / PEAK</div>
                       <div className="text-amber-300 font-bold">
-                        {(vehicle.instruments.gMeterCurrent ?? 0).toFixed(1)} G
+                        {(vehicle.instruments.gMeterCurrent ?? 0).toFixed(1)} / {(vehicle.instruments.gMeterMax ?? 0).toFixed(1)}G
                       </div>
+                    </div>
+                    <div className="bg-[#030814] p-1.5 rounded border border-slate-800/80 text-center">
+                      <div className="text-[9px] text-slate-500">HÖHE / RADAR</div>
+                      <div className="text-slate-200 font-bold">
+                        {vehicle.instruments.altitude != null ? `${Math.round(vehicle.instruments.altitude)}m` : '—'} / {Math.round(vehicle.instruments.radarAltitude)}m
+                      </div>
+                    </div>
+                    <div className="bg-[#030814] p-1.5 rounded border border-slate-800/80 text-center">
+                      <div className="text-[9px] text-slate-500">VSI</div>
+                      <div className="text-slate-200 font-bold">{vehicle.instruments.verticalSpeed.toFixed(1)} m/s</div>
+                    </div>
+                    <div className="bg-[#030814] p-1.5 rounded border border-slate-800/80 text-center">
+                      <div className="text-[9px] text-slate-500">ATMO</div>
+                      <div className="text-slate-200 font-bold">{vehicle.instruments.atmosphericDensity.toFixed(2)} kg/m³</div>
+                    </div>
+                  </div>
+                )}
+
+                {vehicle.shieldFaces.length > 0 && (
+                  <div className="grid grid-cols-4 gap-1.5 text-[10px] font-mono text-center">
+                    {vehicle.shieldFaces.map((f, idx) => {
+                      const faceNames = vehicle.shieldFaces.length === 1 ? ['BUBBLE'] : vehicle.shieldFaces.length === 2 ? ['FRONT', 'HECK'] : ['FRONT', 'HECK', 'LINKS', 'RECHTS'];
+                      return (
+                        <div key={idx} className="bg-[#030814] py-1 px-1.5 rounded border border-cyan-900/60">
+                          <div className="text-[8px] text-slate-500">{faceNames[idx] || `F${idx + 1}`}</div>
+                          <div className="text-cyan-300 font-bold">{Math.round(f * 100)}%</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                  <span className={`px-2 py-0.5 rounded border ${vehicle.lightsEnabled ? 'bg-amber-950/50 border-amber-500/50 text-amber-300' : 'bg-slate-900 border-slate-800 text-slate-500'}`}>
+                    Licht: {vehicle.lightsEnabled ? 'AN' : 'AUS'}
+                  </span>
+                  {vehicle.doorOpenState && (
+                    <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">
+                      Türen: {vehicle.doorOpenState} ({vehicle.doorLockState || '—'})
+                    </span>
+                  )}
+                  {vehicle.transformation && (
+                    <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-cyan-300">
+                      Config: {vehicle.transformation}
+                    </span>
+                  )}
+                </div>
+
+                {vehicle.power && (
+                  <div>
+                    <div className="text-[10px] font-mono uppercase text-slate-400 mb-1">Energie-Systeme (Power)</div>
+                    <div className="grid grid-cols-3 gap-1 text-[9px] font-mono text-center">
+                      {(
+                        [
+                          ['Reaktor', vehicle.power.powerplants],
+                          ['Antrieb', vehicle.power.engines],
+                          ['Waffen', vehicle.power.weapons],
+                          ['Kühler', vehicle.power.coolers],
+                          ['Lebenserh.', vehicle.power.lifeSupport],
+                          ['Gravitation', vehicle.power.gravityGenerators],
+                          ['Sensoren', vehicle.power.sensors],
+                          ['Schild-Gen', vehicle.power.shieldGenerators],
+                          ['Schild-Em.', vehicle.power.shieldEmitters],
+                        ] as const
+                      ).map(([lbl, on]) => (
+                        <div
+                          key={lbl}
+                          className={`py-0.5 px-1 rounded border ${
+                            on
+                              ? 'bg-emerald-950/40 border-emerald-600/40 text-emerald-300'
+                              : 'bg-slate-900/70 border-slate-800 text-slate-500'
+                          }`}
+                        >
+                          {lbl}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {vehicle.flightSettings && (
+                  <div>
+                    <div className="text-[10px] font-mono uppercase text-slate-400 mb-1">IFCS &amp; Flugsysteme</div>
+                    <div className="flex flex-wrap gap-1 text-[9px] font-mono">
+                      {(
+                        [
+                          ['Coupled', vehicle.flightSettings.coupled?.active],
+                          ['ESP', vehicle.flightSettings.esp?.active],
+                          ['G-Safe', vehicle.flightSettings.gSafe?.active],
+                          ['Cruise', vehicle.flightSettings.cruiseMode?.active],
+                          ['SpeedLim', vehicle.flightSettings.speedLimiter?.active],
+                          ['GravComp', vehicle.flightSettings.gravityComp?.active],
+                          ['WindComp', vehicle.flightSettings.windComp?.active],
+                          ['ProxAssist', vehicle.flightSettings.proximityAssist?.active],
+                          ['Stab', vehicle.flightSettings.stability?.active],
+                          ['IFCS Core', vehicle.flightSettings.ifcsCore?.active],
+                          ['Nachtsicht', vehicle.flightSettings.nightVision],
+                        ] as const
+                      ).map(([lbl, active]) => (
+                        <span
+                          key={lbl}
+                          className={`px-1.5 py-0.5 rounded border ${
+                            active
+                              ? 'bg-cyan-950/60 border-cyan-500/50 text-cyan-300'
+                              : 'bg-slate-900/60 border-slate-800 text-slate-500'
+                          }`}
+                        >
+                          {lbl}
+                        </span>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -646,6 +791,19 @@ server.game.telemetry.trigger.actions.enabled = 1`}
                       {debug.vramBudgetMb != null ? `${(debug.vramBudgetMb / 1024).toFixed(1)} GB` : '—'}
                     </div>
                   </div>
+                  <div className="bg-[#030814] p-2 rounded border border-slate-800/80">
+                    <div className="text-[10px] text-slate-500">THREADS (M/R/GPU)</div>
+                    <div className="text-slate-200 font-bold text-[11px]">
+                      {debug.mainThreadMs.toFixed(1)} / {debug.renderThreadMs.toFixed(1)} / {debug.gpuMs != null ? debug.gpuMs.toFixed(1) : '—'} ms
+                    </div>
+                  </div>
+                  <div className="bg-[#030814] p-2 rounded border border-slate-800/80">
+                    <div className="text-[10px] text-slate-500">NETZWERK (IN/OUT)</div>
+                    <div className="text-slate-200 font-bold text-[11px]">
+                      {debug.bitsPerSecondIn != null ? `${Math.round(debug.bitsPerSecondIn / 1000)}k` : '—'} /{' '}
+                      {debug.bitsPerSecondOut != null ? `${Math.round(debug.bitsPerSecondOut / 1000)}k` : '—'} bps
+                    </div>
+                  </div>
                   {debug.shardName && (
                     <div className="col-span-2 bg-[#030814] p-2 rounded border border-slate-800/80 truncate">
                       <span className="text-[10px] text-slate-500 mr-2">SHARD:</span>
@@ -668,6 +826,14 @@ server.game.telemetry.trigger.actions.enabled = 1`}
                   </h3>
                   <span className="text-[10px] font-mono text-slate-400">{weapons.presetName || `Gruppe ${weapons.presetIndex + 1}`}</span>
                 </div>
+                <div className="flex flex-wrap gap-1 text-[9px] font-mono">
+                  {weapons.gimbalsLocked && <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">Gimbal Lock</span>}
+                  {weapons.staggeredFire && <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">Staggered</span>}
+                  {weapons.useLagPips && <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">Lag Pips</span>}
+                  {weapons.useSinglePips && <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">Single Pip</span>}
+                  {weapons.precisionLines && <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">Precision</span>}
+                  {live?.turretLightAmplification && <span className="px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/50 text-emerald-300">Turm-Nachtsicht</span>}
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {weapons.countermeasures.map((cm, idx) => (
                     <span
@@ -688,6 +854,21 @@ server.game.telemetry.trigger.actions.enabled = 1`}
                       <span className={w.readyToFire ? 'text-emerald-400 font-bold' : 'text-slate-500'}>
                         {w.readyToFire ? 'BEREIT' : w.isPowered ? 'AN' : 'AUS'}
                       </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {live?.recentEvents && live.recentEvents.length > 0 && (
+              <div className="bg-[#051122]/85 border border-cyan-950/80 rounded-xl p-4 space-y-2">
+                <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-cyan-300">
+                  Diskrete API-Ereignisse (EventsFrame)
+                </h3>
+                <div className="space-y-1 max-h-28 overflow-y-auto text-[11px] font-mono text-slate-300">
+                  {live.recentEvents.map((ev, idx) => (
+                    <div key={idx} className="bg-[#030814] px-2 py-1 rounded border border-slate-800/70">
+                      {ev}
                     </div>
                   ))}
                 </div>

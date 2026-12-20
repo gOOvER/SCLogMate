@@ -64,7 +64,6 @@ export interface HudTelemetry {
   sessionIncome: number;
   sessionSpend: number;
   sessionNet: number;
-  autoOcrEnabled: boolean;
   activeMissionTitle: string;
   activeMissionGiver: string;
   activeMissionReward: number;
@@ -209,10 +208,19 @@ export interface TelemetryFlightSettingsDto {
   gravityComp?: TelemetryAvailabilityDto | null;
   gSafe?: TelemetryAvailabilityDto | null;
   cruiseMode?: TelemetryAvailabilityDto | null;
+  spacebrakeEnablesBoost: boolean;
   speedLimiter?: TelemetryAvailabilityDto | null;
   proximityAssist?: TelemetryAvailabilityDto | null;
+  proximityAssistLanding?: TelemetryAvailabilityDto | null;
   stability?: TelemetryAvailabilityDto | null;
   ifcsCore?: TelemetryAvailabilityDto | null;
+  advancedHudScm: boolean;
+  advancedHudNav: boolean;
+  advancedHudLabels: boolean;
+  coursePrediction: boolean;
+  windComp?: TelemetryAvailabilityDto | null;
+  gSafeDisabledByBoost: boolean;
+  commandBehaviour?: TelemetryAvailabilityDto | null;
   nightVision: boolean;
 }
 
@@ -255,11 +263,34 @@ export interface TelemetryCountermeasureDto {
 export interface TelemetryWeaponsDto {
   presetIndex: number;
   presetName: string;
+  fallbackConvergenceDistance: boolean;
+  magnifiedUi: boolean;
+  precisionLines: boolean;
   gimbalsLocked: boolean;
   staggeredFire: boolean;
   useLagPips: boolean;
+  useSinglePips: boolean;
+  useFadingPips: boolean;
   weapons: TelemetryWeaponDto[];
   countermeasures: TelemetryCountermeasureDto[];
+}
+
+export interface TelemetryAxisFeedbackDto {
+  resistance: number;
+  damping: number;
+}
+
+export interface TelemetryFeedbackAxesDto {
+  x?: TelemetryAxisFeedbackDto | null;
+  y?: TelemetryAxisFeedbackDto | null;
+  z?: TelemetryAxisFeedbackDto | null;
+}
+
+export interface TelemetryForceFeedbackDto {
+  angular?: TelemetryFeedbackAxesDto | null;
+  linear?: TelemetryFeedbackAxesDto | null;
+  gunfire: number;
+  stickShaker: number;
 }
 
 export interface TelemetryDebugDto {
@@ -300,6 +331,7 @@ export interface TelemetrySnapshotDto {
   vehicle?: TelemetryVehicleDto | null;
   weapons?: TelemetryWeaponsDto | null;
   turretLightAmplification?: boolean | null;
+  forceFeedback?: TelemetryForceFeedbackDto | null;
   recentEvents: string[];
 }
 
@@ -1189,7 +1221,6 @@ export interface RefineryScanResultDto {
 
 export interface SettingsDto {
   logPath?: string;
-  autoOcrEnabled: boolean;
   uexApiKey?: string;
   overlayEnabled: boolean;
   overlayOpacity: number;

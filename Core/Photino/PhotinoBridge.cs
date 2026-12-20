@@ -204,7 +204,6 @@ public class HudTelemetryDto
     [JsonPropertyName("sessionIncome")] public long SessionIncome { get; set; }
     [JsonPropertyName("sessionSpend")] public long SessionSpend { get; set; }
     [JsonPropertyName("sessionNet")] public long SessionNet { get; set; }
-    [JsonPropertyName("autoOcrEnabled")] public bool AutoOcrEnabled { get; set; } = true;
     [JsonPropertyName("activeMissionTitle")] public string ActiveMissionTitle { get; set; } = "Kein aktiver Auftrag";
     [JsonPropertyName("activeMissionGiver")] public string ActiveMissionGiver { get; set; } = "—";
     [JsonPropertyName("activeMissionReward")] public long ActiveMissionReward { get; set; }
@@ -914,7 +913,6 @@ public class ToolsStatusDto
 public class SettingsDto
 {
     [JsonPropertyName("logPath")] public string? LogPath { get; set; }
-    [JsonPropertyName("autoOcrEnabled")] public bool AutoOcrEnabled { get; set; } = true;
     [JsonPropertyName("uexApiKey")] public string? UexApiKey { get; set; }
     [JsonPropertyName("overlayEnabled")] public bool OverlayEnabled { get; set; } = false;
     [JsonPropertyName("overlayOpacity")] public double OverlayOpacity { get; set; } = 0.92;
@@ -945,8 +943,6 @@ public class SettingsDto
     [JsonPropertyName("auroraMaintenance")] public bool AuroraMaintenance { get; set; } = true;
     [JsonPropertyName("auroraDestinations")] public bool AuroraDestinations { get; set; } = true;
     [JsonPropertyName("auroraShipSystems")] public bool AuroraShipSystems { get; set; } = true;
-    [JsonPropertyName("walletRegion")] public ScanRegion? WalletRegion { get; set; }
-    [JsonPropertyName("contractRegion")] public ScanRegion? ContractRegion { get; set; }
 
     // RC2 Wipe Filter Settings
     [JsonPropertyName("wipeFilterEnabled")] public bool WipeFilterEnabled { get; set; }
@@ -977,16 +973,10 @@ public class SettingsDto
 
 public class OcrRegionsConfigDto
 {
-    [JsonPropertyName("walletRegion")] public ScanRegion? WalletRegion { get; set; }
-    [JsonPropertyName("contractRegion")] public ScanRegion? ContractRegion { get; set; }
     [JsonPropertyName("refineryRegion")] public ScanRegion? RefineryRegion { get; set; }
-    [JsonPropertyName("defaultWalletRegion")] public ScanRegion DefaultWalletRegion { get; set; } = new();
-    [JsonPropertyName("defaultContractRegion")] public ScanRegion DefaultContractRegion { get; set; } = new();
     [JsonPropertyName("defaultRefineryRegion")] public ScanRegion DefaultRefineryRegion { get; set; } = new();
     [JsonPropertyName("screenWidth")] public int ScreenWidth { get; set; } = 1920;
     [JsonPropertyName("screenHeight")] public int ScreenHeight { get; set; } = 1080;
-    [JsonPropertyName("isWalletScanBoxVisible")] public bool IsWalletScanBoxVisible { get; set; }
-    [JsonPropertyName("isContractScanBoxVisible")] public bool IsContractScanBoxVisible { get; set; }
 }
 
 public class OcrTestResultDto
@@ -1160,7 +1150,6 @@ public class PhotinoBridge
     private readonly OcrEngineService _ocrEngine = new();
     private readonly ScTelemetryService _telemetryService = new();
     private readonly AuroraVoiceService _auroraService = new();
-    private readonly NativeScanIndicator _contractScanIndicator = new("Auftrag Scan", 0x38BDF8);
     private readonly NativeMiniHudOverlay _miniHudOverlay = new();
     private readonly NativeToastOverlay _toastOverlay = new();
     private readonly ScreenshotLoadoutWatcher _screenshotWatcher;
@@ -1200,6 +1189,19 @@ public class PhotinoBridge
         _telemetryService.HudRelevantChanged += _ => Broadcast("HUD_UPDATE", GetHudTelemetry(_selectedSession));
         _telemetryService.UecBalanceChanged += OnTelemetryBalanceChanged;
         _telemetryService.DiscreteGameEvent += OnTelemetryDiscreteEvent;
+        _telemetryService.ArmisticeZoneChanged += entered =>
+        {
+            if (entered)
+                _auroraService.ProcessLiveLine(@"<TELEMETRY> [Notice] <SHUDEvent_OnNotification> Added notification ""Schutzzone - Kampfhandlung untersagt!: """);
+            else
+                _auroraService.ProcessLiveLine(@"<TELEMETRY> [Notice] <SHUDEvent_OnNotification> Added notification ""Schutzzone verlassen: """);
+        };
+        _telemetryService.QuantumArrived += dest =>
+        {
+            _auroraService.ProcessLiveLine(@"<TELEMETRY> [Notice] <QuantumDrive> Quantum travel complete");
+            if (!string.IsNullOrWhiteSpace(dest))
+                Logger.Log($"[TELEMETRY] Quantum-Ankunft bei {dest}");
+        };
 
         var telemetryPass = s.TelemetryPassphrase;
         if (string.IsNullOrWhiteSpace(telemetryPass))
@@ -3598,7 +3600,7 @@ public class PhotinoBridge
                         Logger.Log($"[DEBUG DUMP] Sprache: {curS.AppLanguage}");
                         Logger.Log($"[DEBUG DUMP] LogPath: {_currentLogPath} (Existiert: {File.Exists(_currentLogPath)})");
                         Logger.Log($"[DEBUG DUMP] Aurora Voice: Installiert={_auroraService.IsInstalled}, Aktiv={_auroraService.IsEnabled}, Vol={_auroraService.Volume}%");
-                        Logger.Log($"[DEBUG DUMP] Windows OCR: AutoSync={curS.AutoOcrEnabled}");
+                        Logger.Log($"[DEBUG DUMP] Telemetry API (SDK 5.0.4): Aktiv={curS.TelemetryEnabled}, Status={_telemetryService.State}, Endpoint={curS.TelemetryHost}:{curS.TelemetryPort}");
                         Logger.Log($"[DEBUG DUMP] Wipe-Filter: Aktiv={curS.WipeFilterEnabled}, Datum={curS.WipeDateString}");
                         Logger.Log("══════════════════════════════════════════════════════════");
                         string dbgPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SCLogMate", "SCLogMate.debug.log");
@@ -3639,12 +3641,7 @@ public class PhotinoBridge
                             region = JsonSerializer.Deserialize<ScanRegion>(rProp.GetRawText(), JsonOpts);
                         }
                         var s = Settings.Load();
-                        if (target == "contract")
-                        {
-                            s.ContractRegion = region;
-                            _contractScanIndicator.SetRegion(region ?? ScreenCapture.GetDefaultContractRegion());
-                        }
-                        else if (target == "rs")
+                        if (target == "rs")
                         {
                             s.RsScanRegion = region;
                         }
@@ -3674,12 +3671,7 @@ public class PhotinoBridge
                     if (selected != null)
                     {
                         var s = Settings.Load();
-                        if (selTarget == "contract")
-                        {
-                            s.ContractRegion = selected;
-                            _contractScanIndicator.SetRegion(selected);
-                        }
-                        else if (selTarget == "rs")
+                        if (selTarget == "rs")
                         {
                             s.RsScanRegion = selected;
                         }
@@ -3723,27 +3715,6 @@ public class PhotinoBridge
                     break;
 
                 case "toggle_scan_indicator":
-                    string indTarget = "wallet";
-                    bool? showOverride = null;
-                    if (req.Payload.HasValue)
-                    {
-                        if (req.Payload.Value.TryGetProperty("target", out var itProp)) indTarget = itProp.GetString() ?? "wallet";
-                        if (req.Payload.Value.TryGetProperty("show", out var shProp)) showOverride = shProp.GetBoolean();
-                    }
-                    var sObj = Settings.Load();
-                    if (indTarget == "contract")
-                    {
-                        bool show = showOverride ?? !_contractScanIndicator.IsVisible;
-                        if (show)
-                        {
-                            _contractScanIndicator.SetRegion(sObj.ContractRegion ?? ScreenCapture.GetDefaultContractRegion());
-                            _contractScanIndicator.Show();
-                        }
-                        else
-                        {
-                            _contractScanIndicator.Hide();
-                        }
-                    }
                     SendResponse(req.Id, "toggle_scan_indicator_response", GetOcrRegionsConfig());
                     break;
 
@@ -3936,10 +3907,6 @@ public class PhotinoBridge
                     Broadcast("HUD_UPDATE", hudData);
                     break;
 
-                case "trigger_ocr":
-                    SendResponse(req.Id, "trigger_ocr_response", new { balance = Settings.Load().Balance, success = _telemetryService.IsConnected, message = "Wallet-OCR wurde durch die offizielle Star Citizen SDK 5.0 gRPC Telemetry API ersetzt." });
-                    break;
-
                 case "set_manual_balance":
                     if (req.Payload.HasValue && req.Payload.Value.TryGetProperty("balance", out var mbProp))
                     {
@@ -3954,14 +3921,6 @@ public class PhotinoBridge
                             SendResponse(req.Id, "set_manual_balance_response", new { balance = Settings.Load().Balance, success = false, message = "Ungültiger Betrag" });
                         }
                     }
-                    break;
-
-                case "toggle_auto_ocr":
-                    var ocrSet = Settings.Load();
-                    ocrSet.AutoOcrEnabled = !ocrSet.AutoOcrEnabled;
-                    Settings.Save(ocrSet);
-                    SendResponse(req.Id, "toggle_auto_ocr_response", new { autoOcrEnabled = ocrSet.AutoOcrEnabled });
-                    Broadcast("HUD_UPDATE", GetHudTelemetry(_selectedSession));
                     break;
 
                 case "open_overlay":
@@ -4134,6 +4093,22 @@ public class PhotinoBridge
                                 case "get_telemetry":
                                     rpcResult = GetHudTelemetry();
                                     break;
+                                case "get_live_telemetry":
+                                    rpcResult = _telemetryService.GetLatestSnapshot();
+                                    break;
+                                case "telemetry_list_actions":
+                                {
+                                    var (ok, actions, err) = await _telemetryService.ListTriggerableActionsAsync();
+                                    rpcResult = new { success = ok, actions, error = err };
+                                    break;
+                                }
+                                case "telemetry_trigger_action":
+                                {
+                                    string pActName = pData.ValueKind == JsonValueKind.Object && pData.TryGetProperty("actionName", out var anp) ? anp.GetString() ?? "" : "";
+                                    uint? pHoldMs = pData.ValueKind == JsonValueKind.Object && pData.TryGetProperty("holdMs", out var hmp) && hmp.ValueKind == JsonValueKind.Number && hmp.TryGetUInt32(out var hmv) && hmv > 0 ? hmv : null;
+                                    rpcResult = await _telemetryService.TriggerGameActionAsync(pActName, pHoldMs);
+                                    break;
+                                }
                                 case "get_sessions":
                                     rpcResult = GetSessions();
                                     break;
@@ -5035,7 +5010,6 @@ public class PhotinoBridge
             SessionIncome = income,
             SessionSpend = spend,
             SessionNet = net,
-            AutoOcrEnabled = settings.AutoOcrEnabled,
             ActiveMissionTitle = missionTitle,
             ActiveMissionGiver = missionGiver,
             ActiveMissionReward = missionReward,
@@ -7488,7 +7462,6 @@ public class PhotinoBridge
         return new SettingsDto
         {
             LogPath = s.LogPath ?? _currentLogPath,
-            AutoOcrEnabled = s.AutoOcrEnabled,
             UexApiKey = s.UexApiKey,
             OverlayEnabled = s.OverlayEnabled,
             OverlayOpacity = s.OverlayOpacity,
@@ -7519,8 +7492,6 @@ public class PhotinoBridge
             AuroraMaintenance = s.AuroraMaintenance,
             AuroraDestinations = s.AuroraDestinations,
             AuroraShipSystems = s.AuroraShipSystems,
-            WalletRegion = s.WalletRegion,
-            ContractRegion = s.ContractRegion,
 
             WipeFilterEnabled = s.WipeFilterEnabled,
             WipeDateString = s.WipeDateString,
@@ -7551,7 +7522,6 @@ public class PhotinoBridge
         bool pathChanged = !string.Equals(s.LogPath, dto.LogPath, StringComparison.OrdinalIgnoreCase);
 
         s.LogPath = dto.LogPath;
-        s.AutoOcrEnabled = dto.AutoOcrEnabled;
         s.HotasProfilerEnabled = dto.HotasProfilerEnabled;
         s.UexApiKey = dto.UexApiKey;
         UexApiClient.SetApiKey(dto.UexApiKey);
@@ -7603,8 +7573,6 @@ public class PhotinoBridge
         _auroraService.MaintenanceEnabled = dto.AuroraMaintenance;
         _auroraService.DestinationsEnabled = dto.AuroraDestinations;
         _auroraService.ShipSystemsEnabled = dto.AuroraShipSystems;
-        s.WalletRegion = dto.WalletRegion;
-        s.ContractRegion = dto.ContractRegion;
 
         s.WipeFilterEnabled = dto.WipeFilterEnabled;
         s.WipeDateString = dto.WipeDateString;
@@ -7656,16 +7624,10 @@ public class PhotinoBridge
         var s = Settings.Load();
         return new OcrRegionsConfigDto
         {
-            WalletRegion = s.WalletRegion,
-            ContractRegion = s.ContractRegion,
             RefineryRegion = s.RefineryRegion,
-            DefaultWalletRegion = ScreenCapture.GetDefaultWalletRegion(),
-            DefaultContractRegion = ScreenCapture.GetDefaultContractRegion(),
             DefaultRefineryRegion = ScreenCapture.GetDefaultRefineryRegion(),
             ScreenWidth = sw,
-            ScreenHeight = sh,
-            IsWalletScanBoxVisible = false,
-            IsContractScanBoxVisible = _contractScanIndicator.IsVisible
+            ScreenHeight = sh
         };
     }
 
@@ -7684,26 +7646,7 @@ public class PhotinoBridge
             };
         }
 
-        if (target == "contract")
-        {
-            var region = s.ContractRegion ?? ScreenCapture.GetDefaultContractRegion();
-            var raw = ScreenCapture.Capture(region.X, region.Y, region.Width, region.Height);
-            if (raw == null)
-            {
-                return new OcrTestResultDto { Success = false, Target = target, Error = "Bildschirmbereich konnte nicht erfasst werden.", Region = region };
-            }
-            var text = await _ocrEngine.RecognizeSinglePassAsync(raw, region.Width, region.Height, scale: 1, padding: 12);
-            sw.Stop();
-            return new OcrTestResultDto
-            {
-                Success = !string.IsNullOrWhiteSpace(text),
-                Target = target,
-                RecognizedText = text?.Trim() ?? "(Kein Text erkannt)",
-                DurationMs = (int)sw.ElapsedMilliseconds,
-                Region = region
-            };
-        }
-        else if (target == "refinery")
+        if (target == "refinery")
         {
             var region = s.RefineryRegion ?? ScreenCapture.GetDefaultRefineryRegion();
             var raw = ScreenCapture.Capture(region.X, region.Y, region.Width, region.Height);
@@ -7715,7 +7658,7 @@ public class PhotinoBridge
             sw.Stop();
             var locName = GetHudTelemetry(_selectedSession).LocationName;
             var parsed = RefineryParser.ParseKioskText(text ?? "", locName);
-            Logger.Log($"[Refinery-OCR-Test] Region={region.Width}x{region.Height}@({region.X},{region.Y}) in {sw.ElapsedMilliseconds}ms: {parsed.Count} Aufträge geparst. Rohtext:\n{text?.Trim()}");
+            Logger.Log($"[Refinery-OCR-Test] Region={region.Width}x{region.Height}@({region.X},{region.Y}) in {sw.ElapsedMilliseconds}ms: {parsed.Count} Aufträge geparst.");
             return new OcrTestResultDto
             {
                 Success = !string.IsNullOrWhiteSpace(text),
@@ -7726,50 +7669,15 @@ public class PhotinoBridge
                 Details = parsed
             };
         }
-        else
+
+        sw.Stop();
+        return new OcrTestResultDto
         {
-            var region = s.WalletRegion ?? ScreenCapture.GetDefaultWalletRegion();
-            var raw = ScreenCapture.Capture(region.X, region.Y, region.Width, region.Height);
-            if (raw == null)
-            {
-                return new OcrTestResultDto { Success = false, Target = target, Error = "Bildschirmbereich konnte nicht erfasst werden.", Region = region };
-            }
-
-            try
-            {
-                string debugPath = @"C:\Users\goove\.gemini\antigravity-ide\brain\9c5f6247-edfd-4be1-aced-4cc3d934e8be\captured_crop.bmp";
-                using var fs = new System.IO.FileStream(debugPath, System.IO.FileMode.Create, System.IO.FileAccess.Write);
-                using var bw = new System.IO.BinaryWriter(fs);
-                bw.Write((byte)'B'); bw.Write((byte)'M');
-                bw.Write(54 + raw.Length);
-                bw.Write((int)0);
-                bw.Write(54);
-                bw.Write(40);
-                bw.Write(region.Width);
-                bw.Write(-region.Height);
-                bw.Write((short)1);
-                bw.Write((short)32);
-                bw.Write(0);
-                bw.Write(raw.Length);
-                bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0);
-                bw.Write(raw);
-            }
-            catch (Exception ex)
-            {
-                Logger.Error("SaveDebugBmp", ex);
-            }
-
-            sw.Stop();
-            return new OcrTestResultDto
-            {
-                Success = false,
-                Target = target,
-                RecognizedText = "Wallet-OCR wurde durch die offizielle Star Citizen SDK 5.0 gRPC Telemetry API (uec_balance) ersetzt.",
-                ExtractedValue = null,
-                DurationMs = (int)sw.ElapsedMilliseconds,
-                Region = region
-            };
-        }
+            Success = false,
+            Target = target,
+            RecognizedText = "Wallet- und Auftrags-OCR wurden vollständig durch die Star Citizen SDK 5.0 gRPC Telemetry API ersetzt.",
+            DurationMs = (int)sw.ElapsedMilliseconds
+        };
     }
 
     private async Task<object> ScanRefineryKioskAsync()

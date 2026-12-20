@@ -47,17 +47,21 @@ public sealed class ScTelemetryService : IDisposable
     private string? _lastContractTitle;
     private bool? _lastArmistice;
     private uint _lastCrimeStat;
+    private QuantumTravelState _lastQtState = QuantumTravelState.Unspecified;
+    private string? _lastQtDestination;
     private readonly LinkedList<string> _recentEvents = new();
 
     private TelemetryConnectionState _state = TelemetryConnectionState.Disconnected;
     private string? _lastError;
     private TelemetrySnapshotDto _latestSnapshot = new();
 
-    // Events for PhotinoBridge & Overlays
+    // Events for PhotinoBridge, Aurora & Overlays
     public event Action<TelemetrySnapshotDto>? SnapshotUpdated;
     public event Action<TelemetrySnapshotDto>? HudRelevantChanged;
     public event Action<long, long>? UecBalanceChanged; // (newBalance, delta)
     public event Action<string>? DiscreteGameEvent; // ActorSpawn, ActorDead, ActorEnterSeat, ActorLeaveSeat, ActorRespawn, ActorDowned
+    public event Action<bool>? ArmisticeZoneChanged; // true = entered armistice, false = left armistice
+    public event Action<string?>? QuantumArrived; // destination name when QT transitions Traveling -> Cooldown/Idle
 
     public TelemetryConnectionState State
     {
@@ -251,11 +255,21 @@ public sealed class ScTelemetryService : IDisposable
                         Logger.Log($"[TELEMETRY] Verbunden mit Star Citizen gRPC Telemetry API ({host}:{port})");
                     }
 
-                    var (snapshot, hudChanged, balanceDelta, newBalance, discreteEvents) = ProcessFrame(frame);
+                    var (snapshot, hudChanged, balanceDelta, newBalance, discreteEvents, armisticeTransition, qtArrivedDest) = ProcessFrame(frame);
 
                     foreach (var evtName in discreteEvents)
                     {
                         try { DiscreteGameEvent?.Invoke(evtName); } catch { }
+                    }
+
+                    if (armisticeTransition.HasValue)
+                    {
+                        try { ArmisticeZoneChanged?.Invoke(armisticeTransition.Value); } catch { }
+                    }
+
+                    if (qtArrivedDest != null)
+                    {
+                        try { QuantumArrived?.Invoke(qtArrivedDest.Length > 0 ? qtArrivedDest : null); } catch { }
                     }
 
                     if (balanceDelta.HasValue && newBalance.HasValue)
@@ -340,11 +354,13 @@ public sealed class ScTelemetryService : IDisposable
         }
     }
 
-    private (TelemetrySnapshotDto snapshot, bool hudChanged, long? balanceDelta, long? newBalance, List<string> discreteEvents) ProcessFrame(TelemetryStreamResponse frame)
+    private (TelemetrySnapshotDto snapshot, bool hudChanged, long? balanceDelta, long? newBalance, List<string> discreteEvents, bool? armisticeTransition, string? qtArrivedDest) ProcessFrame(TelemetryStreamResponse frame)
     {
         bool hudChanged = false;
         long? balanceDelta = null;
         long? newBalance = null;
+        bool? armisticeTransition = null;
+        string? qtArrivedDest = null;
         var discreteEvents = new List<string>();
 
         lock (_lock)
@@ -501,6 +517,10 @@ public sealed class ScTelemetryService : IDisposable
 
                     if (_lastArmistice != actorDto.ArmisticeZone)
                     {
+                        if (_lastArmistice.HasValue)
+                        {
+                            armisticeTransition = actorDto.ArmisticeZone;
+                        }
                         _lastArmistice = actorDto.ArmisticeZone;
                         hudChanged = true;
                     }
@@ -601,6 +621,22 @@ public sealed class ScTelemetryService : IDisposable
 
                 if (veh.QuantumTravel is { } qt)
                 {
+                    if (!string.IsNullOrWhiteSpace(qt.Destination?.DisplayName))
+                    {
+                        _lastQtDestination = qt.Destination.DisplayName;
+                    }
+                    if (_lastQtState == QuantumTravelState.Traveling &&
+                        (qt.State == QuantumTravelState.Cooldown || qt.State == QuantumTravelState.Idle))
+                    {
+                        qtArrivedDest = _lastQtDestination ?? "";
+                        hudChanged = true;
+                    }
+                    if (_lastQtState != qt.State)
+                    {
+                        _lastQtState = qt.State;
+                        hudChanged = true;
+                    }
+
                     vDto.QuantumTravel = new TelemetryQuantumDto
                     {
                         State = FormatQuantumState(qt.State),
@@ -651,10 +687,19 @@ public sealed class ScTelemetryService : IDisposable
                             GravityComp = ToAvail(fs.IfcsGravityCompensation),
                             GSafe = ToAvail(fs.IfcsGSafe),
                             CruiseMode = ToAvail(fs.IfcsCruiseMode),
+                            SpacebrakeEnablesBoost = fs.IfcsSpacebreakEnablesBoost,
                             SpeedLimiter = ToAvail(fs.IfcsSpeedLimiter),
                             ProximityAssist = ToAvail(fs.IfcsProximityAssist),
+                            ProximityAssistLanding = ToAvail(fs.IfcsProximityAssistLanding),
                             Stability = ToAvail(fs.IfcsStability),
                             IfcsCore = ToAvail(fs.IfcsCore),
+                            AdvancedHudScm = fs.AdvancedHudEnabledScm,
+                            AdvancedHudNav = fs.AdvancedHudEnabledNav,
+                            AdvancedHudLabels = fs.AdvancedHudLabels,
+                            CoursePrediction = fs.CoursePrediction,
+                            WindComp = ToAvail(fs.IfcsWindCompensation),
+                            GSafeDisabledByBoost = fs.IfcsGSafeDisabledByBoost,
+                            CommandBehaviour = ToAvail(fs.IfcsCommandBehaviour),
                             NightVision = fs.FlightLightAmplification
                         };
                     }
@@ -675,9 +720,14 @@ public sealed class ScTelemetryService : IDisposable
                 {
                     PresetIndex = wpn.PresetIndex,
                     PresetName = wpn.PresetName ?? "",
+                    FallbackConvergenceDistance = wpn.Settings?.FallbackConvergenceDistance ?? false,
+                    MagnifiedUi = wpn.Settings?.MagnifiedUi ?? false,
+                    PrecisionLines = wpn.Settings?.PrecisionLines ?? false,
                     GimbalsLocked = wpn.Settings?.GimbalsLocked ?? false,
                     StaggeredFire = wpn.Settings?.StaggeredFire ?? false,
-                    UseLagPips = wpn.Settings?.UseLagPips ?? false
+                    UseLagPips = wpn.Settings?.UseLagPips ?? false,
+                    UseSinglePips = wpn.Settings?.UseSinglePips ?? false,
+                    UseFadingPips = wpn.Settings?.UseFadingPips ?? false
                 };
                 foreach (var w in wpn.Weapons)
                 {
@@ -707,6 +757,17 @@ public sealed class ScTelemetryService : IDisposable
                 snap.TurretLightAmplification = frame.Turret.LightAmplification;
             }
 
+            if (frame.ForceFeedback is { } ffb)
+            {
+                snap.ForceFeedback = new TelemetryForceFeedbackDto
+                {
+                    Angular = ToAxes(ffb.Angular),
+                    Linear = ToAxes(ffb.Linear),
+                    Gunfire = ffb.Gunfire,
+                    StickShaker = ffb.StickShaker
+                };
+            }
+
             if (frame.Events?.Events.Count > 0)
             {
                 foreach (var ev in frame.Events.Events)
@@ -722,7 +783,7 @@ public sealed class ScTelemetryService : IDisposable
 
             snap.RecentEvents = _recentEvents.ToList();
             _latestSnapshot = snap;
-            return (snap, hudChanged, balanceDelta, newBalance, discreteEvents);
+            return (snap, hudChanged, balanceDelta, newBalance, discreteEvents, armisticeTransition, qtArrivedDest);
         }
     }
 
@@ -840,6 +901,8 @@ public sealed class ScTelemetryService : IDisposable
 
     private static TelemetryGaugeDto? ToGauge(Gauge? g) => g == null ? null : new TelemetryGaugeDto { Current = g.Current, Max = g.Max };
     private static TelemetryAvailabilityDto? ToAvail(Availability? a) => a == null ? null : new TelemetryAvailabilityDto { Enabled = a.Enabled, Active = a.Active };
+    private static TelemetryAxisFeedbackDto? ToAxis(AxisFeedback? a) => a == null ? null : new TelemetryAxisFeedbackDto { Resistance = a.Resistance, Damping = a.Damping };
+    private static TelemetryFeedbackAxesDto? ToAxes(FeedbackAxes? a) => a == null ? null : new TelemetryFeedbackAxesDto { X = ToAxis(a.X), Y = ToAxis(a.Y), Z = ToAxis(a.Z) };
 
     private static string FormatGameState(GameState s) => s switch
     {

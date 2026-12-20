@@ -19,15 +19,6 @@ public class AppSettings
     /// (die ist ohnehin lückenhaft, weil SC alte Logs löscht).</summary>
     public DateTime? BalanceSetAt { get; set; }
 
-    /// <summary>Aktiviert die automatische Erkennung via mobiGlas-Screenreader (OCR).</summary>
-    public bool AutoOcrEnabled { get; set; } = true;
-
-    /// <summary>Vom Nutzer ausgewählter mobiGlas Wallet-Bereich auf dem Bildschirm.</summary>
-    public ScanRegion? WalletRegion { get; set; }
-
-    /// <summary>Vom Nutzer ausgewählter mobiGlas Auftragsmanager-Bereich (Contract Manager).</summary>
-    public ScanRegion? ContractRegion { get; set; }
-
     /// <summary>Vom Nutzer ausgewählter Raffinerie-Kiosk Bereich auf dem Bildschirm.</summary>
     public ScanRegion? RefineryRegion { get; set; }
 
@@ -345,7 +336,6 @@ public static class Settings
     }
 
     private static readonly System.Threading.Lock _saveLock = new();
-    private static string? _lastLoggedRegionState;
 
     public static void Save(AppSettings s)
     {
@@ -358,13 +348,6 @@ public static class Settings
                 var tempFile = FilePath + ".tmp";
                 File.WriteAllText(tempFile, json);
                 File.Move(tempFile, FilePath, overwrite: true);
-
-                var regionState = $"WalletRegion={(s.WalletRegion != null ? $"{s.WalletRegion.Width}x{s.WalletRegion.Height}@({s.WalletRegion.X},{s.WalletRegion.Y})" : "null")}, ContractRegion={(s.ContractRegion != null ? $"{s.ContractRegion.Width}x{s.ContractRegion.Height}@({s.ContractRegion.X},{s.ContractRegion.Y})" : "null")}";
-                if (regionState != _lastLoggedRegionState)
-                {
-                    _lastLoggedRegionState = regionState;
-                    Logger.Log($"[SETTINGS] Gespeichert: {regionState}");
-                }
             }
             catch (Exception ex)
             {

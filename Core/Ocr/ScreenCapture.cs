@@ -91,50 +91,6 @@ public static class ScreenCapture
         }
     }
 
-    /// <summary>Liefert eine sinnvolle Standard-Region für mobiGlas aUEC basierend auf der aktuellen Bildschirmauflösung.</summary>
-    public static ScanRegion GetDefaultWalletRegion()
-    {
-        int screenW = GetSystemMetrics(SM_CXSCREEN);
-        int screenH = GetSystemMetrics(SM_CYSCREEN);
-
-        if (screenW <= 0 || screenH <= 0)
-        {
-            screenW = 1920;
-            screenH = 1080;
-        }
-
-        double scaleX = screenW / 1920.0;
-        double scaleY = screenH / 1080.0;
-
-        int w = (int)Math.Round(500 * scaleX);
-        int h = (int)Math.Round(80 * scaleY);
-        int x = (int)Math.Round(1300 * scaleX);
-        int y = (int)Math.Round(415 * scaleY);
-
-        return new ScanRegion { X = x, Y = y, Width = w, Height = h };
-    }
-
-    /// <summary>Liefert die Standard-Region für die mobiGlas Auftrags-Detailkarte (schneidet die linke Sidebar vollständig ab).</summary>
-    public static ScanRegion GetDefaultContractRegion()
-    {
-        int screenW = GetSystemMetrics(SM_CXSCREEN);
-        int screenH = GetSystemMetrics(SM_CYSCREEN);
-
-        if (screenW <= 0 || screenH <= 0)
-        {
-            screenW = 1920;
-            screenH = 1080;
-        }
-
-        // Die Detailkarte im mobiGlas beginnt bei ca. 30% der Bildschirmbreite und reicht über die gesamte Höhe
-        int x = (int)Math.Round(screenW * 0.30);
-        int y = (int)Math.Round(screenH * 0.03);
-        int w = (int)Math.Round(screenW * 0.68);
-        int h = (int)Math.Round(screenH * 0.94);
-
-        return new ScanRegion { X = x, Y = y, Width = w, Height = h };
-    }
-
     /// <summary>Liefert die aktuelle primäre Bildschirmauflösung.</summary>
     public static (int Width, int Height) GetPrimaryScreenSize()
     {

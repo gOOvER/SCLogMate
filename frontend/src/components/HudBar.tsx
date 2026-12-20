@@ -25,8 +25,6 @@ import { RegionFlag } from './RegionFlag';
 interface HudBarProps {
   telemetry: HudTelemetry;
   onNavigate: (tab: NavTabId) => void;
-  onTriggerOcr?: () => void;
-  onToggleAutoOcr?: () => void;
   onOpenWiki?: (query: string) => void;
 }
 
@@ -240,6 +238,16 @@ export const HudBar: React.FC<HudBarProps> = ({
               <span className="text-slate-300 font-medium truncate group-hover/shard:text-cyan-300">
                 {displayShard}
               </span>
+              {telemetry.serverFps != null && (
+                <span className="px-1.5 py-0.2 rounded bg-cyan-950/60 border border-cyan-800/60 text-[10px] text-cyan-300 shrink-0" title="Server FPS (Telemetry API)">
+                  {telemetry.serverFps.toFixed(0)} SFPS
+                </span>
+              )}
+              {telemetry.clientFps != null && (
+                <span className="px-1.5 py-0.2 rounded bg-emerald-950/50 border border-emerald-800/50 text-[10px] text-emerald-300 shrink-0" title="Client FPS (Telemetry API)">
+                  {telemetry.clientFps.toFixed(0)} FPS
+                </span>
+              )}
             </div>
             <span className="text-[10px] text-emerald-400 font-mono opacity-80 group-hover/shard:opacity-100 flex items-center gap-0.5 shrink-0 ml-1">
               <Server className="w-2.5 h-2.5" /> Shard-Log &rarr;
@@ -288,6 +296,15 @@ export const HudBar: React.FC<HudBarProps> = ({
                   </>
                 )}
               </div>
+
+              {(telemetry.crimeStat ?? 0) > 0 && (
+                <span
+                  className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-rose-950/70 border border-rose-500/60 text-rose-300 animate-pulse"
+                  title="Aktiver CrimeStat (Telemetry API)"
+                >
+                  CS {telemetry.crimeStat}
+                </span>
+              )}
             </div>
 
             {/* Quick Link Starmap */}
@@ -370,9 +387,30 @@ export const HudBar: React.FC<HudBarProps> = ({
             </div>
           </div>
 
-          {/* Ship Name */}
-          <div className="text-sm font-bold font-mono text-slate-100 truncate" title={telemetry.shipName}>
-            {telemetry.shipName}
+          {/* Ship Name & Live Telemetry Badges */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm font-bold font-mono text-slate-100 truncate" title={telemetry.shipName}>
+              {telemetry.shipName}
+            </div>
+            {telemetry.telemetryConnected && (telemetry.shipMasterMode || telemetry.shipHealth != null || telemetry.shipShieldLevel != null) && (
+              <div className="flex items-center gap-1 shrink-0 text-[9px] font-mono font-bold">
+                {telemetry.shipMasterMode && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-950/60 border border-amber-500/50 text-amber-300">
+                    {telemetry.shipMasterMode}
+                  </span>
+                )}
+                {telemetry.shipHealth != null && (
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-950/50 border border-emerald-700/50 text-emerald-300" title="Rumpf (Hull)">
+                    H {Math.round(telemetry.shipHealth * 100)}%
+                  </span>
+                )}
+                {telemetry.shipShieldLevel != null && (
+                  <span className="px-1.5 py-0.5 rounded bg-cyan-950/50 border border-cyan-700/50 text-cyan-300" title="Schilde">
+                    S {Math.round(telemetry.shipShieldLevel * 100)}%
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Subline: Flight Telemetry */}
@@ -548,10 +586,12 @@ export const HudBar: React.FC<HudBarProps> = ({
                   )}
                 </div>
 
-                {/* Subline: Giver & Status */}
-                <div className="text-[11px] font-mono text-slate-400 truncate flex items-center justify-between mt-0.5">
-                  <span className="text-slate-400 truncate">
-                    {hasMission && telemetry.activeMissionGiver && telemetry.activeMissionGiver !== '—'
+                {/* Subline: Giver / Live Objective & Status */}
+                <div className="text-[11px] font-mono text-slate-400 truncate flex items-center justify-between gap-2 mt-0.5">
+                  <span className="text-slate-400 truncate" title={telemetry.activeMissionObjective || undefined}>
+                    {hasMission && telemetry.activeMissionObjective
+                      ? telemetry.activeMissionObjective
+                      : hasMission && telemetry.activeMissionGiver && telemetry.activeMissionGiver !== '—'
                       ? telemetry.activeMissionGiver
                       : t('hud.readyForAssignment')}
                   </span>
